@@ -15,6 +15,7 @@ import 'package:chatbot_mutiple_mobile/data/api_conversation_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_inbox_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_outbox.dart';
 import 'package:chatbot_mutiple_mobile/data/secure_session_store.dart';
+import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -132,6 +133,52 @@ final class QaServer {
   final Map<String, List<QaRow>> messages = {};
   final Map<String, List<QaRow>> notes = {};
 
+  /// Vì sao từng tệp bị từ chối.
+  final List<String> rejectedFiles = [];
+
+  List<QaRow> _store(List<Object?> files) => [
+    for (final file in files.cast<QaRow>())
+      {
+        'id': ++_serial,
+        'filename': file['filename'],
+        'file_url': '/api/v1/files/local/${file['filename']}?sig=x',
+        'content_type': file['content_type'],
+        'file_size': file['size'],
+        'caption': null,
+      },
+  ];
+
+  /// null khi mọi tệp đúng hợp đồng.
+  static String? _badFiles(List<Object?> files) {
+    if (files.length > 3) return 'too many files';
+    const kinds = {
+      'image/jpeg': (['jpg', 'jpeg'], [0xff, 0xd8, 0xff], 0),
+      'image/png': (['png'], [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10], 0),
+      'image/gif': (['gif'], [0x47, 0x49, 0x46, 0x38], 0),
+      'image/webp': (['webp'], [0x57, 0x45, 0x42, 0x50], 8),
+    };
+    for (final file in files.cast<QaRow>()) {
+      final List<int> bytes;
+      try {
+        bytes = base64.decode(file['content']! as String);
+      } on FormatException {
+        return 'bad base64';
+      }
+      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) return 'bad size';
+      if (file['size'] != bytes.length) return 'size mismatch';
+      final kind = kinds[file['content_type']];
+      if (kind == null) return 'bad type';
+      final (extensions, magic, offset) = kind;
+      final name = file['filename']! as String;
+      if (!extensions.contains(name.split('.').last)) return 'bad extension';
+      if (bytes.length < offset + magic.length) return 'bad magic';
+      for (final (i, byte) in magic.indexed) {
+        if (bytes[offset + i] != byte) return 'bad magic';
+      }
+    }
+    return null;
+  }
+
   /// Chữ đã thật sự tới khách.
   final List<String> delivered = [];
 
@@ -223,8 +270,13 @@ final class QaServer {
         final clientId = body['client_id'] as String?;
         if (!mine) return refuse(403, 'Not yours');
         if (closed) return refuse(409, 'Closed');
-        if (text.trim().isEmpty || text.runes.length > 20000) {
+        final files = (body['files'] ?? const <Object>[]) as List<Object?>;
+        if (text.trim().isEmpty && files.isEmpty || text.runes.length > 20000) {
           return refuse(422, 'Bad message');
+        }
+        if (_badFiles(files) case final why?) {
+          rejectedFiles.add(why);
+          return refuse(422, why);
         }
         final thread = messages[id] ??= [];
         final known = thread
@@ -239,6 +291,7 @@ final class QaServer {
                 'user_id': account.id,
                 'user_name': account.name,
                 'client_id': clientId,
+                if (files.isNotEmpty) 'attachments': _store(files),
                 ...?channelRefuses,
               },
             );
@@ -452,6 +505,9 @@ final class QaApp {
   final clock = FakeClock();
   late final server = QaServer(clock);
   final images = FakeImageLibrary();
+
+  /// Khác null thì dùng thay [images]; đặt trước khi mở app.
+  ImageLibrary? library;
   late AppDependencies dependencies;
   int _launches = 0;
 
@@ -468,7 +524,7 @@ final class QaApp {
     final api = ApiClient(config: config, client: client, auth: auth);
     final conversations = ApiConversationRepository(api);
     dependencies = AppDependencies(
-      images: images,
+      images: library ?? images,
       auth: auth,
       inbox: ApiInboxRepository(api),
       conversations: conversations,

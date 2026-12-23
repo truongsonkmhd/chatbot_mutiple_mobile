@@ -15,7 +15,13 @@ final class PickedImages {
   final int rejected;
 }
 
-enum ImagePickError { permissionDenied, unavailable }
+enum ImagePickError {
+  permissionDenied,
+
+  /// Có ảnh trong lượt chọn không đọc được nên mất cả lượt.
+  unreadable,
+  unavailable,
+}
 
 final class ImagePickException implements Exception {
   const ImagePickException(this.error);

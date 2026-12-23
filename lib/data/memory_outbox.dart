@@ -82,6 +82,10 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   }
 
   @override
+  List<OutgoingImage> imagesOf(String clientId) =>
+      _messages[clientId]?.images ?? const [];
+
+  @override
   void retry(String clientId) {
     final message = _messages[clientId];
     if (_disposed || message?.status != OutgoingStatus.notSent) return;

@@ -18,6 +18,9 @@ abstract interface class Outbox implements Listenable {
   /// Số tin sending và notSent của phiên hiện tại, tính mọi hội thoại.
   int get unsentCount;
 
+  /// Ảnh của tin đã gửi từ máy này, để soạn lại; rỗng khi không còn giữ.
+  List<OutgoingImage> imagesOf(String clientId);
+
   /// Chỉ cho notSent; giữ nguyên client_id.
   void retry(String clientId);
   void discard(String clientId);

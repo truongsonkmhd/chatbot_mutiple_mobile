@@ -325,6 +325,15 @@ class FakeOutbox extends ChangeNotifier implements Outbox {
     );
   }
 
+  /// Ảnh trả về cho tin đã rời hàng chờ.
+  final Map<String, List<OutgoingImage>> keptImages = {};
+
+  @override
+  List<OutgoingImage> imagesOf(String clientId) =>
+      _messages.where((m) => m.clientId == clientId).firstOrNull?.images ??
+      keptImages[clientId] ??
+      const [];
+
   @override
   void retry(String clientId) => retried.add(clientId);
 
