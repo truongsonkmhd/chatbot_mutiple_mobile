@@ -1,7 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 import 'app/app.dart';
 import 'app/config.dart';
+import 'app/dependencies.dart';
+import 'core/clock.dart';
+import 'data/api_auth_repository.dart';
+import 'data/api_client.dart';
+import 'data/api_conversation_repository.dart';
+import 'data/api_inbox_repository.dart';
+import 'data/memory_outbox.dart';
+import 'data/secure_session_store.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -10,6 +19,29 @@ void main() {
     runApp(const ConfigErrorApp());
     return;
   }
-  // TODO(F001): tạo AppDependencies từ lib/data rồi chạy ChatBotMultiApp.
-  runApp(const PendingApp('TODO(F001): chưa nối tầng dữ liệu'));
+  runApp(ChatBotMultiApp(dependencies: _createDependencies(config)));
+}
+
+/// Sống cùng tiến trình của app nên không cần hủy.
+AppDependencies _createDependencies(AppConfig config) {
+  const clock = SystemClock();
+  final client = http.Client();
+  final auth = ApiAuthRepository(
+    config: config,
+    client: client,
+    store: const SecureSessionStore(),
+    clock: clock,
+  );
+  final api = ApiClient(config: config, client: client, auth: auth);
+  final conversations = ApiConversationRepository(api);
+  return AppDependencies(
+    auth: auth,
+    inbox: ApiInboxRepository(api),
+    conversations: conversations,
+    outbox: MemoryOutbox(
+      conversations: conversations,
+      auth: auth,
+      clock: clock,
+    ),
+  );
 }

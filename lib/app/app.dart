@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../repositories/auth_repository.dart';
+import '../ui/inbox/inbox_screen.dart';
+import '../ui/login/login_screen.dart';
 import 'dependencies.dart';
 import 'strings.dart';
 import 'theme.dart';
@@ -25,16 +27,19 @@ typedef ConversationBuilder = Widget Function(
   String sessionId,
 );
 
-// TODO(F001): thay bằng LoginScreen.
-Widget _pendingLogin(BuildContext context, AppDependencies dependencies) =>
-    const PendingScreen('TODO(F001): màn đăng nhập');
+Widget _login(BuildContext context, AppDependencies dependencies) =>
+    LoginScreen(auth: dependencies.auth);
 
-// TODO(F002): thay bằng InboxScreen.
-Widget _pendingInbox(
+Widget _inbox(
   BuildContext context,
   AppDependencies dependencies,
   Future<void> Function(String sessionId) onOpen,
-) => const PendingScreen('TODO(F002): màn hộp thư');
+) => InboxScreen(
+  auth: dependencies.auth,
+  inbox: dependencies.inbox,
+  clock: dependencies.clock,
+  onOpen: onOpen,
+);
 
 // TODO(F003): thay bằng ConversationScreen.
 Widget _pendingConversation(
@@ -48,8 +53,8 @@ class ChatBotMultiApp extends StatefulWidget {
   const ChatBotMultiApp({
     super.key,
     required this.dependencies,
-    this.loginBuilder = _pendingLogin,
-    this.inboxBuilder = _pendingInbox,
+    this.loginBuilder = _login,
+    this.inboxBuilder = _inbox,
     this.conversationBuilder = _pendingConversation,
   });
 
@@ -193,15 +198,6 @@ class ConfigErrorApp extends StatelessWidget {
       body: '${AppStrings.configBody}\n\n${AppStrings.configHint}',
     ),
   );
-}
-
-/// App chỉ có một khung tạm, dùng khi chưa nối tầng dữ liệu.
-class PendingApp extends StatelessWidget {
-  const PendingApp(this.label, {super.key});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => _AppShell(home: PendingScreen(label));
 }
 
 class _AppShell extends StatelessWidget {
