@@ -10,8 +10,9 @@
 | F001 | Đăng nhập, giữ phiên, đăng xuất | implemented | test tự động đạt với máy chủ giả; chưa chạy máy thật, máy chủ thật | Thử trên máy thật |
 | F002 | Hộp thư hội thoại | implemented | test tự động đạt với máy chủ giả; chưa chạy máy thật, máy chủ thật | Thử trên máy thật |
 | F003 | Chi tiết hội thoại, tiếp nhận, trả lời, trả lại AI, đóng | implemented | test tự động đạt với máy chủ giả; chưa chạy máy thật, máy chủ thật | Thử trên máy thật |
+| F004 | Gửi ảnh cho khách từ thư viện và máy ảnh | implemented | test tự động đạt với máy chủ giả; chưa chạy máy thật, máy chủ thật | Thử trên máy thật |
 
-Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 675/675 đạt.
+Lần kiểm gần nhất (23/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 675/675 đạt.
 
 Chưa kiểm: thiết bị thật, máy chủ thật, bàn phím thật, TalkBack/VoiceOver, kho khoá của máy, tải ảnh thành công, hội thoại rất dài trên máy yếu. Bản phát hành chưa có khoá ký riêng.
 
