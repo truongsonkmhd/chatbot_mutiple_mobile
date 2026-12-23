@@ -16,6 +16,7 @@ class ConversationBanner extends StatelessWidget {
     required this.running,
     required this.now,
     required this.onAction,
+    this.channelNote,
   });
 
   final Conversation conversation;
@@ -24,6 +25,9 @@ class ConversationBanner extends StatelessWidget {
   final ThreadAction? running;
   final DateTime now;
   final ValueChanged<ThreadAction> onAction;
+
+  /// Lời nhắc riêng của kênh.
+  final String? channelNote;
 
   /// Có nút "Trả lại cho AI" ngay trên banner; còn lại nằm trong menu.
   static bool showsRelease(ConversationHandler handler) =>
@@ -103,9 +107,9 @@ class ConversationBanner extends StatelessWidget {
     );
   }
 
-  /// Vì sao ở đây chỉ xem được.
+  /// Lời nhắc của kênh, hoặc vì sao ở đây chỉ xem được.
   String? get _limit {
-    if (conversation.isReadOnlyChannel) return AppStrings.bannerZaloPersonal;
+    if (channelNote case final note?) return note;
     if (!user.canManageChats) return AppStrings.bannerViewOnly;
     return null;
   }

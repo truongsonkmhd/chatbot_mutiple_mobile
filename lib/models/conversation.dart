@@ -242,11 +242,17 @@ final class ConversationActions {
     required this.assign,
   });
 
-  factory ConversationActions.of(Conversation c, AppUser user, DateTime now) {
+  /// [zaloReady]: kênh Zalo cá nhân đang dùng được trên server.
+  factory ConversationActions.of(
+    Conversation c,
+    AppUser user,
+    DateTime now, {
+    bool zaloReady = false,
+  }) {
     final handler = c.handlerFor(user.id, now);
     final allowed =
         user.canManageChats &&
-        !c.isReadOnlyChannel &&
+        (zaloReady || !c.isReadOnlyChannel) &&
         handler != ConversationHandler.unknown;
     final closed = handler == ConversationHandler.closed;
     final mine = handler == ConversationHandler.me;
