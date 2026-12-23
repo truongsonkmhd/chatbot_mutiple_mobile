@@ -1,0 +1,414 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../../app/strings.dart';
+import '../../core/clock.dart';
+import '../../core/failure.dart';
+import '../../core/poller.dart';
+import '../../models/conversation.dart';
+import '../../models/message.dart';
+import '../../models/outgoing_message.dart';
+import '../../models/user.dart';
+import '../../repositories/auth_repository.dart';
+import '../../repositories/conversation_repository.dart';
+import '../../repositories/outbox.dart';
+import '../common/failure_text.dart';
+
+enum ThreadAction { takeOver, release, close, reopen }
+
+typedef ActionResult = ({bool succeeded, String message});
+
+/// [attempt] tăng mỗi lần phải tải lại ảnh, để widget bỏ kết quả lỗi cũ.
+typedef ThreadImage = ({Uri url, int attempt, bool reloading});
+
+class ConversationViewModel extends ChangeNotifier {
+  ConversationViewModel({
+    required this.sessionId,
+    required this._auth,
+    required this._conversations,
+    required this._outbox,
+    required this._clock,
+    this.onNotice,
+  }) {
+    _poller = Poller(
+      interval: pollInterval,
+      clock: _clock,
+      load: _load,
+      onData: _onData,
+      onError: _onError,
+    );
+    _outgoing = _outbox.messagesFor(sessionId);
+    _outbox.addListener(_onOutboxChanged);
+    _auth.addListener(_notify);
+  }
+
+  static const pollInterval = Duration(seconds: 5);
+
+  final String sessionId;
+
+  /// Báo việc xảy ra ngoài thao tác của người dùng.
+  final ValueChanged<String>? onNotice;
+
+  final AuthRepository _auth;
+  final ConversationRepository _conversations;
+  final Outbox _outbox;
+  final Clock _clock;
+  late final Poller<ConversationDetail> _poller;
+  bool _disposed = false;
+  bool _visible = true;
+
+  /// Còn nợ một lượt tải: chưa bắt đầu, hoặc bị dừng giữa chừng.
+  bool _due = true;
+
+  ConversationDetail? _detail;
+  String? _fingerprint;
+  DateTime? _loadedAt;
+  AppFailure? _failure;
+  ThreadAction? _running;
+  List<OutgoingMessage> _outgoing = const [];
+  Set<String> _rejected = const {};
+
+  /// Link ký đổi theo từng lượt poll; giữ link đầu để ảnh không nháy.
+  final Map<int, ThreadImage> _images = {};
+
+  ConversationDetail? get detail => _detail;
+  DateTime? get loadedAt => _loadedAt;
+  DateTime get now => _clock.now();
+
+  /// Lỗi của lượt tải gần nhất; [detail] có thể vẫn còn dữ liệu cũ.
+  AppFailure? get failure => _failure;
+
+  /// Không còn, hoặc không được xem.
+  bool get gone => switch (_failure) {
+    ForbiddenFailure() || NotFoundFailure() || BadRequestFailure() => true,
+    _ => false,
+  };
+
+  /// Thao tác đang chờ server; khác null thì mọi nút đều khoá.
+  ThreadAction? get running => _running;
+
+  AppUser? get user => switch (_auth.state) {
+    SignedIn(:final user) => user,
+    _ => null,
+  };
+
+  ConversationActions get actions => switch ((_detail, user)) {
+    (final detail?, final user?) => ConversationActions.of(detail, user, now),
+    _ => const ConversationActions(
+      takeOver: false,
+      reply: false,
+      release: false,
+      close: false,
+      reopen: false,
+    ),
+  };
+
+  List<ThreadEntry> get entries => mergeThread(
+    _detail?.messages ?? const [],
+    _outgoing,
+    notes: _detail?.notes ?? const [],
+  );
+
+  ThreadImage image(Attachment attachment) =>
+      _images[attachment.id] ??
+      (url: attachment.fileUrl, attempt: 0, reloading: false);
+
+  void start() => _syncPolling();
+
+  /// App ra nền.
+  void hide() {
+    _visible = false;
+    _syncPolling();
+  }
+
+  /// App hiện lại: tải ngay.
+  void show() {
+    _visible = true;
+    reload();
+  }
+
+  /// Bỏ lượt đang chạy (có thể đã cũ) và tải lại ngay.
+  void reload() {
+    if (_disposed) return;
+    _poller.stop();
+    _due = true;
+    _syncPolling();
+  }
+
+  void retry() {
+    _failure = null;
+    reload();
+    _notify();
+  }
+
+  /// Tải lại chi tiết để lấy link ảnh mới.
+  void reloadImage(Attachment attachment) {
+    final image = this.image(attachment);
+    _images[attachment.id] = (
+      url: image.url,
+      attempt: image.attempt,
+      reloading: true,
+    );
+    reload();
+    _notify();
+  }
+
+  /// true nếu tin đã vào hàng gửi.
+  bool send(String text) {
+    final trimmed = text.trim();
+    if (_disposed ||
+        _running != null ||
+        !actions.reply ||
+        trimmed.isEmpty ||
+        trimmed.runes.length > AppStrings.messageMaxLength) {
+      return false;
+    }
+    _outbox.send(sessionId, trimmed);
+    return true;
+  }
+
+  void resend(OutgoingMessage message) {
+    if (_running == null) _outbox.retry(message.clientId);
+  }
+
+  void discard(OutgoingMessage message) => _outbox.discard(message.clientId);
+
+  /// null khi không có gì để báo.
+  Future<ActionResult?> perform(ThreadAction action) async {
+    final before = _detail;
+    final user = this.user;
+    if (_disposed || _running != null || before == null || user == null) {
+      return null;
+    }
+    _running = action;
+    _syncPolling();
+    _notify();
+    try {
+      final after = await switch (action) {
+        ThreadAction.takeOver => _conversations.takeOver(
+          sessionId,
+          currentUserId: user.id,
+        ),
+        ThreadAction.release => _conversations.release(sessionId),
+        ThreadAction.close => _conversations.close(
+          sessionId,
+          requestRating: before.channel == 'web',
+        ),
+        ThreadAction.reopen => _conversations.reopen(
+          sessionId,
+          currentUserId: user.id,
+        ),
+      };
+      if (!_disposed) _accept(after);
+      return (succeeded: true, message: _successText(action, before));
+    } on SessionChangedFailure {
+      return null;
+    } catch (error) {
+      _due = true;
+      return (succeeded: false, message: _failureText(action, error));
+    } finally {
+      _running = null;
+      _syncPolling();
+      _notify();
+    }
+  }
+
+  static String _successText(ThreadAction action, Conversation before) =>
+      switch (action) {
+        ThreadAction.takeOver => AppStrings.takenOver,
+        ThreadAction.release => AppStrings.released(before.agentLabel),
+        ThreadAction.close => AppStrings.closed,
+        ThreadAction.reopen => AppStrings.reopened,
+      };
+
+  // Repository đã đối chiếu 400/409 với server: tới đây là chưa đạt thật.
+  static String _failureText(ThreadAction action, Object error) => switch ((
+    action,
+    error,
+  )) {
+    (ThreadAction.takeOver, ConflictFailure()) => AppStrings.errorTaken,
+    (ThreadAction.close, ForbiddenFailure()) => AppStrings.errorCloseNotHolder,
+    (ThreadAction.close, _) => AppStrings.errorCloseFailed,
+    (
+      ThreadAction.release,
+      final RejectedFailure failure &&
+          (BadRequestFailure() || ConflictFailure()),
+    ) =>
+      vietnameseDetail(failure) ?? AppStrings.errorReleaseFailed,
+    (
+      ThreadAction.reopen,
+      final RejectedFailure failure &&
+          (BadRequestFailure() || ConflictFailure()),
+    ) =>
+      vietnameseDetail(failure) ?? AppStrings.errorReopenFailed,
+    (_, final AppFailure failure) => failureText(failure),
+    _ => AppStrings.errorUnknown,
+  };
+
+  void _syncPolling() {
+    if (_disposed) return;
+    if (_visible && _running == null) {
+      _poller.start(immediately: _due);
+    } else {
+      _poller.stop();
+    }
+  }
+
+  Future<ConversationDetail> _load() {
+    _due = true;
+    return _conversations.fetch(sessionId);
+  }
+
+  void _onData(ConversationDetail data) {
+    final before = _detail;
+    final recovered = _failure != null;
+    final imagesChanged = _images.values.any((image) => image.reloading);
+    final fingerprint = _fingerprint;
+    _accept(data);
+    if (recovered || imagesChanged || fingerprint != _fingerprint) _notify();
+
+    final myId = user?.id;
+    if (before?.userId == myId &&
+        data.userId != myId &&
+        myId != null &&
+        data.status != ConversationStatus.closed) {
+      onNotice?.call(AppStrings.errorNotHolder);
+    }
+  }
+
+  void _accept(ConversationDetail data) {
+    _due = false;
+    _detail = data;
+    _loadedAt = now;
+    _failure = null;
+    _fingerprint = _fingerprintOf(data);
+    for (final message in data.messages) {
+      for (final attachment in message.attachments) {
+        final image = _images[attachment.id];
+        if (image != null && !image.reloading) continue;
+        _images[attachment.id] = (
+          url: attachment.fileUrl,
+          attempt: image == null ? 0 : image.attempt + 1,
+          reloading: false,
+        );
+      }
+    }
+    _outbox.reconcile(sessionId, data.messages);
+  }
+
+  void _onError(Object error) {
+    _due = false;
+    if (error is SessionChangedFailure) return;
+    final failure = error is AppFailure
+        ? error
+        : const UnexpectedResponseFailure();
+    var changed = failure.runtimeType != _failure.runtimeType;
+    _failure = failure;
+    for (final MapEntry(:key, value: image) in _images.entries.toList()) {
+      if (!image.reloading) continue;
+      _images[key] = (url: image.url, attempt: image.attempt, reloading: false);
+      changed = true;
+    }
+    if (gone) {
+      // Hỏi lại mỗi 5 giây cũng vô ích; app hiện lại thì thử một lần.
+      _poller.stop();
+      _detail = null;
+      _fingerprint = null;
+      _images.clear();
+    }
+    if (changed) _notify();
+  }
+
+  void _onOutboxChanged() {
+    if (_disposed) return;
+    final outgoing = _outbox.messagesFor(sessionId);
+    if (listEquals(outgoing, _outgoing)) return;
+    _outgoing = outgoing;
+    final rejected = {
+      for (final message in outgoing)
+        if (message.failure
+            case ForbiddenFailure() || ConflictFailure() || NotFoundFailure())
+          message.clientId,
+    };
+    // Bị từ chối vì hội thoại đã đổi trạng thái: tải lại để thấy lý do.
+    final refused = !_rejected.containsAll(rejected);
+    _rejected = rejected;
+    if (refused) reload();
+    _notify();
+  }
+
+  /// Mọi thứ có hiện trên màn, trừ link ảnh vì link ký đổi mỗi lượt.
+  String _fingerprintOf(ConversationDetail c) {
+    final now = this.now;
+    final handler = c.handlerFor(user?.id ?? '', now);
+    return [
+      handler,
+      if (handler == ConversationHandler.waiting)
+        AppStrings.minutesSince(c.handedOverAt ?? c.updatedAt, now),
+      c.customer.fullName,
+      c.customer.email,
+      c.customer.phone,
+      c.agent.id,
+      c.agent.label,
+      c.agent.aiRepliesEnabled,
+      c.channel,
+      c.channelPageName,
+      c.channelAiEnabled,
+      c.title,
+      c.userName,
+      c.handedOverAt,
+      c.aiPausedUntil,
+      c.transferReason,
+      c.transferDescription,
+      for (final note in c.notes) ...[
+        note.id,
+        note.body,
+        note.userName,
+        note.agentName,
+        note.createdAt,
+      ],
+      for (final m in c.messages) ...[
+        m.id,
+        m.clientId,
+        m.messageType,
+        m.message,
+        m.createdAt,
+        m.attributes,
+        m.channelStatus,
+        m.agentName,
+        m.userId,
+        m.userName,
+        for (final a in m.attachments) ...[
+          a.id,
+          a.filename,
+          a.contentType,
+          a.fileSize,
+          a.caption,
+        ],
+        for (final p in m.products) ...[p.title, p.price],
+      ],
+    ].join('\u0000');
+  }
+
+  void _notify() {
+    if (!_disposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _poller.dispose();
+    _outbox.removeListener(_onOutboxChanged);
+    _auth.removeListener(_notify);
+    super.dispose();
+  }
+}
+
+extension ConversationNames on Conversation {
+  String get customerLabel => AppStrings.customerName(customer);
+  String get agentLabel {
+    final label = agent.label.trim();
+    return label.isEmpty ? AppStrings.aiAgent : label;
+  }
+}

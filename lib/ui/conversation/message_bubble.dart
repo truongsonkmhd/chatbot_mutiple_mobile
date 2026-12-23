@@ -1,0 +1,507 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+
+import '../../app/strings.dart';
+import '../../app/theme.dart';
+import '../../core/failure.dart';
+import '../../models/conversation.dart';
+import '../../models/message.dart';
+import '../../models/outgoing_message.dart';
+import '../common/failure_text.dart';
+import 'conversation_view_model.dart';
+import 'message_attachments.dart';
+import 'thread_items.dart';
+
+/// Vẽ một mục trong khung tin nhắn, kèm vạch ngày nếu có.
+class ThreadItemView extends StatelessWidget {
+  const ThreadItemView({
+    super.key,
+    required this.item,
+    required this.conversation,
+    required this.myUserId,
+    required this.now,
+    required this.imageOf,
+    required this.onReloadImage,
+    required this.onResend,
+    required this.onCompose,
+  });
+
+  final ThreadItem item;
+  final Conversation conversation;
+  final String myUserId;
+  final DateTime now;
+  final ThreadImage Function(Attachment attachment) imageOf;
+  final ValueChanged<Attachment> onReloadImage;
+
+  /// null khi đang không trả lời được: ẩn nút.
+  final ValueChanged<OutgoingMessage>? onResend;
+
+  /// Đưa chữ về ô soạn; kèm tin chưa lưu trên server để bỏ khỏi hàng gửi.
+  final void Function(String text, OutgoingMessage? discard)? onCompose;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppSpacing.lg,
+      vertical: AppSpacing.md / 2,
+    ),
+    child: switch (item) {
+      HandoverItem(:final reason, :final description) => _HandoverCard(
+        reason: reason,
+        description: description,
+      ),
+      EntryItem(:final entry, :final day) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: AppSpacing.md,
+        children: [
+          if (day != null)
+            Semantics(
+              header: true,
+              child: _CenterText(AppStrings.dayLabel(day, now)),
+            ),
+          switch (entry) {
+            ServerEntry(:final message) => _server(message),
+            OutgoingEntry(:final outgoing) => _outgoing(outgoing),
+            NoteEntry(:final note) => _NoteCard(note),
+          },
+        ],
+      ),
+    },
+  );
+
+  Widget _server(Message message) {
+    final text = message.message?.trim() ?? '';
+    final time = AppStrings.clockTime(message.createdAt);
+    final agent = message.agentName?.trim() ?? '';
+    final (side, label) = switch (message.messageType) {
+      MessageType.user => (_Side.customer, null),
+      MessageType.bot || MessageType.product => (
+        _Side.ai,
+        AppStrings.aiMessageLabel(
+          agent.isEmpty ? conversation.agentLabel : agent,
+        ),
+      ),
+      MessageType.agent => (_Side.team, _teamLabel(message)),
+      MessageType.system || MessageType.unknown => (null, null),
+    };
+    if (side == null) return _CenterText(_centerText(message, text));
+
+    final empty =
+        text.isEmpty && message.attachments.isEmpty && message.products.isEmpty;
+    final undelivered = message.isUndelivered || message.isDeliveryBlocked;
+    final mine =
+        message.messageType == MessageType.agent && message.userId == myUserId;
+    return _Bubble(
+      side: side,
+      label: label,
+      speaker: label ?? conversation.customerLabel,
+      text: message.isMissingZaloMedia
+          ? [
+              text,
+              AppStrings.zaloMediaMissing,
+            ].where((part) => part.isNotEmpty).join('\n')
+          : empty
+          ? AppStrings.messageUnsupported
+          : text,
+      products: message.products,
+      attachments: message.attachments,
+      imageOf: imageOf,
+      onReloadImage: onReloadImage,
+      status: side == _Side.customer || undelivered
+          ? time
+          : switch (message.channelStatus) {
+              ChannelStatus.sent => '$time · ${AppStrings.statusSent}',
+              ChannelStatus.delivered =>
+                '$time · ${AppStrings.statusDelivered}',
+              ChannelStatus.read => '$time · ${AppStrings.statusRead}',
+              _ => time,
+            },
+      problems: message.isDeliveryBlocked
+          ? const [AppStrings.deliveryBlocked]
+          : message.isUndelivered
+          ? _undelivered(message)
+          : const [],
+      action: undelivered && mine && text.isNotEmpty && onCompose != null
+          ? (AppStrings.compose, () => onCompose!(text, null))
+          : null,
+    );
+  }
+
+  Widget _outgoing(OutgoingMessage outgoing) {
+    final time = AppStrings.clockTime(outgoing.createdAt);
+    final failure = outgoing.failure;
+    // 422: gửi lại y nguyên vẫn bị từ chối, phải sửa chữ.
+    final mustEdit = failure is ValidationFailure;
+    return _Bubble(
+      side: _Side.team,
+      label: AppStrings.you,
+      speaker: AppStrings.you,
+      text: outgoing.text,
+      imageOf: imageOf,
+      onReloadImage: onReloadImage,
+      status: switch (outgoing.status) {
+        OutgoingStatus.sending => AppStrings.sending,
+        OutgoingStatus.sent => '$time · ${AppStrings.statusSent}',
+        OutgoingStatus.notSent || OutgoingStatus.undelivered => time,
+      },
+      problems: switch (outgoing.status) {
+        OutgoingStatus.sending || OutgoingStatus.sent => const [],
+        OutgoingStatus.notSent => [
+          AppStrings.notSent,
+          if (failure != null) _sendFailureText(failure),
+        ],
+        OutgoingStatus.undelivered => switch (outgoing.serverMessage) {
+          Message(isDeliveryBlocked: true) => const [
+            AppStrings.deliveryBlocked,
+          ],
+          final message => _undelivered(message),
+        },
+      },
+      action: switch (outgoing.status) {
+        OutgoingStatus.notSent when mustEdit && onCompose != null => (
+          AppStrings.compose,
+          () => onCompose!(outgoing.text, outgoing),
+        ),
+        OutgoingStatus.notSent when !mustEdit && onResend != null => (
+          AppStrings.resend,
+          () => onResend!(outgoing),
+        ),
+        OutgoingStatus.undelivered when onCompose != null => (
+          AppStrings.compose,
+          () => onCompose!(outgoing.text, null),
+        ),
+        _ => null,
+      },
+    );
+  }
+
+  String _teamLabel(Message message) {
+    if (message.userId == myUserId) return AppStrings.you;
+    if (message.isFromPhone) return AppStrings.yourTeam;
+    final name = message.userName?.trim() ?? '';
+    return name.isEmpty ? AppStrings.colleague : name;
+  }
+
+  static String _centerText(Message message, String text) {
+    final unknown = message.messageType == MessageType.unknown;
+    if (text.isNotEmpty && (!unknown || message.attachments.isEmpty)) {
+      return text;
+    }
+    return [
+      if (text.isNotEmpty) text,
+      AppStrings.messageUnsupported,
+      for (final attachment in message.attachments) attachment.filename,
+    ].join('\n');
+  }
+
+  static List<String> _undelivered(Message? message) => [
+    AppStrings.notDelivered,
+    ?message?.undeliveredReason,
+    ?message?.undeliveredFix,
+  ];
+
+  static String _sendFailureText(AppFailure failure) => switch (failure) {
+    ForbiddenFailure() => AppStrings.errorNotHolder,
+    ConflictFailure() => AppStrings.errorAlreadyClosed,
+    ValidationFailure() =>
+      vietnameseDetail(failure) ?? AppStrings.errorMessageRejected,
+    _ => failureText(failure),
+  };
+}
+
+enum _Side { customer, ai, team }
+
+class _Bubble extends StatelessWidget {
+  const _Bubble({
+    required this.side,
+    required this.label,
+    required this.speaker,
+    required this.text,
+    required this.imageOf,
+    required this.onReloadImage,
+    required this.status,
+    this.products = const [],
+    this.attachments = const [],
+    this.problems = const [],
+    this.action,
+  });
+
+  final _Side side;
+  final String? label;
+
+  /// Người gửi, cho trình đọc màn hình.
+  final String speaker;
+  final String text;
+  final List<ProductLine> products;
+  final List<Attachment> attachments;
+  final ThreadImage Function(Attachment attachment) imageOf;
+  final ValueChanged<Attachment> onReloadImage;
+  final String status;
+
+  /// Dòng đầu là trạng thái lỗi, các dòng sau là lý do và cách sửa.
+  final List<String> problems;
+  final (String, VoidCallback)? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = AppColors.of(context);
+    final small = theme.textTheme.bodySmall;
+    final body = theme.textTheme.bodyLarge?.copyWith(color: colors.text2);
+    final customer = side == _Side.customer;
+    final (background, border, labelColor) = switch (side) {
+      _Side.customer => (
+        colors.customerBubble,
+        theme.colorScheme.outlineVariant,
+        theme.colorScheme.onSurfaceVariant,
+      ),
+      _Side.ai => (colors.aiBubble, colors.aiBubbleBorder, colors.accentInk),
+      _Side.team => (colors.teamBubble, colors.teamBubbleBorder, colors.coral),
+    };
+    const round = Radius.circular(AppRadius.bubble);
+    const tail = Radius.circular(AppRadius.bubbleTail);
+    final productLines = [
+      for (final product in products)
+        [product.title, ?product.price].join(' · '),
+    ];
+    final files = attachments.where((a) => !a.isImage);
+    // Chỉ có ảnh thì không vẽ khung chữ rỗng.
+    final imageOnly =
+        label == null && text.isEmpty && products.isEmpty && files.isEmpty;
+    final semanticLabel = [
+      speaker,
+      text,
+      ...productLines,
+      ...files.map(fileLabel),
+      status,
+      ...problems,
+    ].where((part) => part.isNotEmpty).join(', ');
+
+    return Align(
+      alignment: customer ? Alignment.centerLeft : Alignment.centerRight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: min(
+            MediaQuery.sizeOf(context).width * .82,
+            AppSizes.maxBubbleWidth,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: customer
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.end,
+          spacing: AppSpacing.xs,
+          children: [
+            if (!imageOnly)
+              Semantics(
+                container: true,
+                label: semanticLabel,
+                excludeSemantics: true,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: background,
+                    border: Border.all(color: border),
+                    borderRadius: BorderRadius.only(
+                      topLeft: round,
+                      topRight: round,
+                      bottomLeft: customer ? tail : round,
+                      bottomRight: customer ? round : tail,
+                    ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: AppSpacing.sm,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: AppSpacing.xs,
+                      children: [
+                        if (label case final label?)
+                          Text(
+                            label,
+                            style: small?.copyWith(
+                              color: labelColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        if (text.isNotEmpty) SelectableText(text, style: body),
+                        for (final line in productLines)
+                          SelectableText(line, style: body),
+                        for (final file in files) AttachmentFile(file),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            for (final attachment in attachments)
+              if (attachment.isImage) ...[
+                AttachmentImage(
+                  attachment: attachment,
+                  image: imageOf(attachment),
+                  onReload: () => onReloadImage(attachment),
+                ),
+                if (attachment.caption?.trim() case final caption?
+                    when caption.isNotEmpty)
+                  Text(caption, style: theme.textTheme.bodyMedium),
+              ],
+            Semantics(
+              container: imageOnly,
+              label: imageOnly ? semanticLabel : null,
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: customer
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.end,
+                children: [
+                  for (final (index, problem) in problems.indexed)
+                    Text(
+                      problem,
+                      textAlign: customer ? TextAlign.start : TextAlign.end,
+                      style: small?.copyWith(
+                        color: theme.colorScheme.error,
+                        fontWeight: index == 0 ? FontWeight.w600 : null,
+                      ),
+                    ),
+                  Text(
+                    status,
+                    style: small?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (action case (final label, final onPressed)?)
+              TextButton(onPressed: onPressed, child: Text(label)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CenterText extends StatelessWidget {
+  const _CenterText(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+}
+
+class _NoteCard extends StatelessWidget {
+  const _NoteCard(this.note);
+
+  final ConversationNote note;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return _Card(
+      background: colors.noteBackground,
+      border: colors.noteBorder,
+      title: '${AppStrings.internalNote} · ${AppStrings.noteAuthor(note)}',
+      titleColor: colors.purple,
+      lines: [note.body],
+      footer: AppStrings.clockTime(note.createdAt),
+    );
+  }
+}
+
+class _HandoverCard extends StatelessWidget {
+  const _HandoverCard({required this.reason, required this.description});
+
+  final String? reason;
+  final String? description;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return _Card(
+      background: colors.waitingBackground,
+      border: colors.waitingBorder,
+      title: AppStrings.handoverTitle,
+      titleColor: colors.warn,
+      lines: [
+        if (reason case final reason?) AppStrings.transferReason(reason),
+        ?description,
+      ],
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  const _Card({
+    required this.background,
+    required this.border,
+    required this.title,
+    required this.titleColor,
+    required this.lines,
+    this.footer,
+  });
+
+  final Color background;
+  final Color border;
+  final String title;
+  final Color titleColor;
+  final List<String> lines;
+  final String? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final small = theme.textTheme.bodySmall;
+    return Semantics(
+      container: true,
+      label: [title, ...lines, ?footer].join(', '),
+      excludeSemantics: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: background,
+          border: Border.all(color: border),
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.xs,
+          children: [
+            Text(
+              title,
+              style: small?.copyWith(
+                color: titleColor,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            for (final line in lines)
+              SelectableText(
+                line,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: AppColors.of(context).text2,
+                ),
+              ),
+            if (footer case final footer?)
+              Text(
+                footer,
+                style: small?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

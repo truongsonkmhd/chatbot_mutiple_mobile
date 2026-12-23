@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../repositories/auth_repository.dart';
+import '../ui/conversation/conversation_screen.dart';
 import '../ui/inbox/inbox_screen.dart';
 import '../ui/login/login_screen.dart';
 import 'dependencies.dart';
@@ -41,12 +42,17 @@ Widget _inbox(
   onOpen: onOpen,
 );
 
-// TODO(F003): thay bằng ConversationScreen.
-Widget _pendingConversation(
+Widget _conversation(
   BuildContext context,
   AppDependencies dependencies,
   String sessionId,
-) => const PendingScreen('TODO(F003): màn hội thoại');
+) => ConversationScreen(
+  sessionId: sessionId,
+  auth: dependencies.auth,
+  conversations: dependencies.conversations,
+  outbox: dependencies.outbox,
+  clock: dependencies.clock,
+);
 
 /// Gốc của app: chọn màn theo phiên đăng nhập.
 class ChatBotMultiApp extends StatefulWidget {
@@ -55,7 +61,7 @@ class ChatBotMultiApp extends StatefulWidget {
     required this.dependencies,
     this.loginBuilder = _login,
     this.inboxBuilder = _inbox,
-    this.conversationBuilder = _pendingConversation,
+    this.conversationBuilder = _conversation,
   });
 
   final AppDependencies dependencies;
@@ -245,15 +251,6 @@ class NoAccessScreen extends StatelessWidget {
       child: const Text(AppStrings.signOut),
     ),
   );
-}
-
-/// Khung tạm cho màn chưa làm.
-class PendingScreen extends StatelessWidget {
-  const PendingScreen(this.label, {super.key});
-  final String label;
-
-  @override
-  Widget build(BuildContext context) => _MessageScreen(body: label);
 }
 
 class _MessageScreen extends StatelessWidget {

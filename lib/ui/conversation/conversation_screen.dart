@@ -1,0 +1,594 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../app/strings.dart';
+import '../../app/theme.dart';
+import '../../core/clock.dart';
+import '../../core/failure.dart';
+import '../../models/conversation.dart';
+import '../../models/outgoing_message.dart';
+import '../../repositories/auth_repository.dart';
+import '../../repositories/conversation_repository.dart';
+import '../../repositories/outbox.dart';
+import '../common/failure_text.dart';
+import 'composer.dart';
+import 'conversation_banner.dart';
+import 'conversation_drafts.dart';
+import 'conversation_view_model.dart';
+import 'message_bubble.dart';
+import 'thread_items.dart';
+
+class ConversationScreen extends StatefulWidget {
+  const ConversationScreen({
+    super.key,
+    required this.sessionId,
+    required this.auth,
+    required this.conversations,
+    required this.outbox,
+    required this.clock,
+  });
+
+  final String sessionId;
+  final AuthRepository auth;
+  final ConversationRepository conversations;
+  final Outbox outbox;
+  final Clock clock;
+
+  @override
+  State<ConversationScreen> createState() => _ConversationScreenState();
+}
+
+class _ConversationScreenState extends State<ConversationScreen> {
+  /// Cách đáy trong khoảng này thì tự theo tin mới.
+  static const _followDistance = 80.0;
+
+  /// Thấp hơn mức này khi đang gõ thì ẩn banner, nhường chỗ cho tin nhắn.
+  static const _shortBody = 400.0;
+
+  late final ConversationViewModel _viewModel;
+  late final ConversationDrafts _drafts;
+  late final AppLifecycleListener _lifecycle;
+  late final TextEditingController _composer;
+  final _composerFocus = FocusNode();
+  final _scroll = ScrollController();
+  final _newSliver = GlobalKey();
+  final _threadMessenger = GlobalKey<ScaffoldMessengerState>();
+
+  List<ThreadItem> _items = const [];
+
+  /// Các mục có lúc mở màn. Chúng nằm trên tâm cuộn, mục mới nằm dưới, nên
+  /// thêm mục mới không đẩy phần đang đọc.
+  Set<String>? _history;
+
+  /// Các mục đã thấy; mục chưa thấy được đếm trên nút xuống cuối.
+  Set<String> _seen = const {};
+  bool _follow = true;
+  bool _confirming = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _drafts = ConversationDrafts.of(widget.auth);
+    _composer = TextEditingController(text: _drafts.read(widget.sessionId))
+      ..addListener(_saveDraft);
+    _viewModel = ConversationViewModel(
+      sessionId: widget.sessionId,
+      auth: widget.auth,
+      conversations: widget.conversations,
+      outbox: widget.outbox,
+      clock: widget.clock,
+      onNotice: _showMessage,
+    )..addListener(_onChanged);
+    _viewModel.start();
+    _lifecycle = AppLifecycleListener(
+      onHide: _viewModel.hide,
+      onShow: _viewModel.show,
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _viewModel.dispose();
+    _composer.dispose();
+    _composerFocus.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _saveDraft() => _drafts.write(widget.sessionId, _composer.text);
+
+  void _onChanged() => setState(() {
+    final detail = _viewModel.detail;
+    if (detail == null) {
+      _items = const [];
+      return;
+    }
+    _items = buildThreadItems(_viewModel.entries, detail);
+    _history ??= _keys();
+    if (_follow) _seen = _keys();
+  });
+
+  Set<String> _keys() => {for (final item in _items) item.key};
+
+  /// Số mục đầu danh sách nằm trên tâm cuộn.
+  int get _historyLength {
+    final history = _history ?? const <String>{};
+    var length =
+        _items.lastIndexWhere(
+          (item) => item is! HandoverItem && history.contains(item.key),
+        ) +
+        1;
+    // Thẻ chuyển giao đứng cuối: đi cùng phần trên nếu có từ lúc mở.
+    if (length < _items.length &&
+        _items[length] is HandoverItem &&
+        history.contains(_items[length].key)) {
+      length++;
+    }
+    return length;
+  }
+
+  // Cuộn
+
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.depth != 0 || notification is! ScrollUpdateNotification) {
+      return false;
+    }
+    final follow = notification.metrics.extentAfter <= _followDistance;
+    if (follow != _follow) {
+      setState(() {
+        _follow = follow;
+        if (follow) _seen = _keys();
+      });
+    }
+    return false;
+  }
+
+  bool _onMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth == 0 && _follow) _jumpToEnd();
+    return false;
+  }
+
+  void _jumpToEnd() {
+    if (!mounted || !_scroll.hasClients) return;
+    final position = _scroll.position;
+    if (position.extentAfter <= 0 || position.isScrollingNotifier.value) return;
+    position.jumpTo(position.maxScrollExtent);
+  }
+
+  void _showLatest() {
+    setState(() {
+      _follow = true;
+      _seen = _keys();
+    });
+    // Dừng quán tính đang chạy, nếu có.
+    _scroll.jumpTo(_scroll.position.maxScrollExtent);
+  }
+
+  // Gửi
+
+  void _send() {
+    final wasFollowing = _follow;
+    _follow = true;
+    if (!_viewModel.send(_composer.text)) {
+      _follow = wasFollowing;
+      return;
+    }
+    _composer.clear();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToEnd());
+  }
+
+  void _compose(String text, OutgoingMessage? discard) {
+    final draft = _composer.text.trimRight();
+    final combined = draft.isEmpty ? text : '$draft\n$text';
+    _composer.value = TextEditingValue(
+      text: combined,
+      selection: TextSelection.collapsed(offset: combined.length),
+    );
+    if (discard != null) _viewModel.discard(discard);
+    _composerFocus.requestFocus();
+  }
+
+  // Thao tác
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    // Hiện trong khung tin nhắn để không che ô soạn.
+    (_threadMessenger.currentState ?? ScaffoldMessenger.of(context))
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(behavior: SnackBarBehavior.fixed, content: Text(message)),
+      );
+  }
+
+  Future<void> _run(ThreadAction action) async {
+    final detail = _viewModel.detail;
+    if (detail == null || _confirming) return;
+    _confirming = true;
+    final confirmed = await _confirm(action, detail);
+    _confirming = false;
+    if (!confirmed || !mounted) return;
+
+    // Người dùng có thể rời màn trước khi có kết quả.
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    final route = ModalRoute.of(context);
+    final result = await _viewModel.perform(action);
+    if (result == null) return;
+    final leave = result.succeeded && action == ThreadAction.close;
+    if (mounted && !leave) {
+      _showMessage(result.message);
+      return;
+    }
+    if (mounted && route != null && !route.isFirst) {
+      navigator
+        ..popUntil((other) => other == route)
+        ..pop();
+    }
+    if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(result.message)));
+    }
+  }
+
+  Future<bool> _confirm(ThreadAction action, ConversationDetail detail) async {
+    final (title, body, button) = switch (action) {
+      ThreadAction.takeOver => (
+        AppStrings.takeOverTitle,
+        AppStrings.takeOverBody(
+          agent: detail.agentLabel,
+          name: detail.customerLabel,
+          fromAi:
+              detail.handlerFor(_viewModel.user?.id ?? '', _viewModel.now) ==
+              ConversationHandler.ai,
+          canHandBack: detail.aiAvailable,
+        ),
+        AppStrings.takeOver,
+      ),
+      ThreadAction.close => (
+        AppStrings.closeTitle,
+        AppStrings.closeBody(
+          detail.customerLabel,
+          asksForRating: detail.channel == 'web',
+        ),
+        AppStrings.closeConversation,
+      ),
+      ThreadAction.release || ThreadAction.reopen => (null, null, null),
+    };
+    if (title == null || body == null || button == null) return true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text(AppStrings.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(button),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
+  }
+
+  // Giao diện
+
+  @override
+  Widget build(BuildContext context) {
+    final detail = _viewModel.detail;
+    return Scaffold(
+      appBar: _appBar(context, detail),
+      body: SafeArea(
+        top: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: AppSizes.maxContentWidth,
+            ),
+            child: detail == null
+                ? _placeholder()
+                : LayoutBuilder(
+                    builder: (context, constraints) =>
+                        _content(context, detail, constraints.maxHeight),
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  PreferredSizeWidget _appBar(BuildContext context, ConversationDetail? c) {
+    final text = Theme.of(context).textTheme;
+    final actions = _viewModel.actions;
+    final busy = _viewModel.running != null;
+    final largeText = MediaQuery.textScalerOf(context).scale(10) >= 13;
+    final releaseInMenu =
+        c != null &&
+        actions.release &&
+        !ConversationBanner.showsRelease(
+          c.handlerFor(_viewModel.user?.id ?? '', _viewModel.now),
+        );
+    return AppBar(
+      leading: IconButton(
+        tooltip: AppStrings.backToList,
+        onPressed: () => unawaited(Navigator.of(context).maybePop()),
+        icon: const BackButtonIcon(),
+      ),
+      titleSpacing: 0,
+      title: c == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  c.customerLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  [
+                    AppStrings.channelLabel(c.channel),
+                    c.channelPageName?.trim() ?? '',
+                    c.title?.trim() ?? '',
+                  ].where((part) => part.isNotEmpty).join(' · '),
+                  style: text.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+      actions: [
+        if (actions.close && !largeText)
+          TextButton(
+            onPressed: busy ? null : () => unawaited(_run(ThreadAction.close)),
+            child: ActionLabel(
+              AppStrings.close,
+              busy: _viewModel.running == ThreadAction.close,
+            ),
+          ),
+        if (c != null)
+          PopupMenuButton<VoidCallback>(
+            tooltip: AppStrings.moreActions,
+            onSelected: (run) => run(),
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: _viewModel.reload,
+                child: const Text(AppStrings.refreshConversation),
+              ),
+              if (releaseInMenu)
+                PopupMenuItem(
+                  enabled: !busy,
+                  value: () => unawaited(_run(ThreadAction.release)),
+                  child: const Text(AppStrings.release),
+                ),
+              if (actions.close && largeText)
+                PopupMenuItem(
+                  enabled: !busy,
+                  value: () => unawaited(_run(ThreadAction.close)),
+                  child: const Text(AppStrings.closeConversation),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// Khi chưa có gì để hiện: đang tải, lỗi, hoặc không xem được.
+  Widget _placeholder() {
+    final loading = _viewModel.failure == null;
+    final gone = _viewModel.gone;
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.xl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: AppSpacing.lg,
+          children: [
+            if (loading) const CircularProgressIndicator(),
+            Semantics(
+              container: true,
+              liveRegion: true,
+              child: Text(
+                loading
+                    ? AppStrings.conversationsLoading
+                    : gone
+                    ? AppStrings.conversationGone
+                    : AppStrings.conversationLoadFailed,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+            if (!loading && !gone)
+              FilledButton(
+                onPressed: _viewModel.retry,
+                child: const Text(AppStrings.retry),
+              ),
+            if (!loading)
+              OutlinedButton(
+                onPressed: () => unawaited(Navigator.of(context).maybePop()),
+                child: const Text(AppStrings.toList),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _content(
+    BuildContext context,
+    ConversationDetail detail,
+    double height,
+  ) {
+    final user = _viewModel.user;
+    final canReply = _viewModel.actions.reply;
+    final typingInShortSpace =
+        canReply && _composerFocus.hasFocus && height < _shortBody;
+    return Column(
+      children: [
+        if (_staleText case final text?)
+          Semantics(
+            container: true,
+            liveRegion: true,
+            child: Container(
+              width: double.infinity,
+              color: AppColors.of(context).waitingBackground,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.sm,
+              ),
+              child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
+            ),
+          ),
+        Expanded(
+          child: ScaffoldMessenger(
+            key: _threadMessenger,
+            child: Scaffold(
+              primary: false,
+              resizeToAvoidBottomInset: false,
+              body: _items.isEmpty
+                  ? const Center(child: Text(AppStrings.conversationEmpty))
+                  : _thread(detail),
+            ),
+          ),
+        ),
+        if (user != null && !typingInShortSpace)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: height / 2),
+            child: SingleChildScrollView(
+              child: ConversationBanner(
+                conversation: detail,
+                user: user,
+                actions: _viewModel.actions,
+                running: _viewModel.running,
+                now: _viewModel.now,
+                onAction: (action) => unawaited(_run(action)),
+              ),
+            ),
+          ),
+        if (canReply)
+          Composer(
+            controller: _composer,
+            focusNode: _composerFocus,
+            enabled: _viewModel.running == null,
+            onSend: _send,
+          ),
+      ],
+    );
+  }
+
+  /// Dải báo khi còn dữ liệu cũ mà lượt tải gần nhất lỗi.
+  String? get _staleText => switch ((_viewModel.failure, _viewModel.loadedAt)) {
+    (null, _) => null,
+    (NetworkFailure() || TimeoutFailure(), final loadedAt?) =>
+      AppStrings.offlineSince(loadedAt),
+    (final failure?, _) => failureText(failure),
+  };
+
+  Widget _thread(ConversationDetail detail) {
+    final historyLength = _historyLength;
+    final unseen = _items.where((item) => !_seen.contains(item.key)).length;
+    return Stack(
+      children: [
+        NotificationListener<ScrollMetricsNotification>(
+          onNotification: _onMetrics,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _onScroll,
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
+              label: AppStrings.messages,
+              child: CustomScrollView(
+                controller: _scroll,
+                anchor: 1,
+                center: _newSliver,
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                slivers: [
+                  // Trên tâm: mọc ngược lên, mục 0 nằm sát tâm.
+                  _sliver(
+                    detail,
+                    count: historyLength,
+                    itemAt: (index) => _items[historyLength - 1 - index],
+                    indexOf: (index) => historyLength - 1 - index,
+                  ),
+                  _sliver(
+                    detail,
+                    key: _newSliver,
+                    count: _items.length - historyLength,
+                    itemAt: (index) => _items[historyLength + index],
+                    indexOf: (index) => index - historyLength,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (!_follow)
+          Positioned(
+            right: AppSpacing.lg,
+            bottom: AppSpacing.md,
+            child: Badge(
+              isLabelVisible: unseen > 0,
+              label: ExcludeSemantics(child: Text('$unseen')),
+              child: IconButton.filled(
+                tooltip: AppStrings.scrollToLatest(unseen),
+                style: IconButton.styleFrom(
+                  minimumSize: const Size.square(AppSizes.minTouch),
+                  backgroundColor: AppColors.of(context).accentSolid,
+                  foregroundColor: AppColors.of(context).onAccentSolid,
+                ),
+                onPressed: _showLatest,
+                icon: const Icon(Icons.arrow_downward),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _sliver(
+    ConversationDetail detail, {
+    Key? key,
+    required int count,
+    required ThreadItem Function(int index) itemAt,
+    required int Function(int itemIndex) indexOf,
+  }) {
+    final canCompose = _viewModel.actions.reply && _viewModel.running == null;
+    final myUserId = _viewModel.user?.id ?? '';
+    final now = _viewModel.now;
+    return SliverList.builder(
+      key: key,
+      itemCount: count,
+      findChildIndexCallback: (key) {
+        final itemIndex = _items.indexWhere(
+          (item) => ValueKey(item.key) == key,
+        );
+        if (itemIndex < 0) return null;
+        final index = indexOf(itemIndex);
+        return index < 0 || index >= count ? null : index;
+      },
+      itemBuilder: (context, index) {
+        final item = itemAt(index);
+        return ThreadItemView(
+          key: ValueKey(item.key),
+          item: item,
+          conversation: detail,
+          myUserId: myUserId,
+          now: now,
+          imageOf: _viewModel.image,
+          onReloadImage: _viewModel.reloadImage,
+          onResend: canCompose ? _viewModel.resend : null,
+          onCompose: canCompose ? _compose : null,
+        );
+      },
+    );
+  }
+}
