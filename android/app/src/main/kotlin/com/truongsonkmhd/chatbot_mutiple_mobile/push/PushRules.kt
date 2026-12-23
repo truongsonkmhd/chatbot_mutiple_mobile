@@ -38,19 +38,20 @@ internal enum class PermissionState(val wire: String) {
 }
 
 /**
- * Android không cho biết hộp thoại xin quyền còn hiện được không. Dấu hiệu duy
- * nhất là [Memory.refused]: người dùng từng từ chối (máy báo "nên giải thích")
- * rồi máy thôi báo. Gạt hộp thoại đi thì không để lại dấu, nên đếm số lần.
+ * Android không cho biết hộp thoại xin quyền còn hiện được không. Dấu hiệu là
+ * [Memory.settled]: từng được cấp, hoặc từng bị từ chối (máy báo "nên giải
+ * thích"), mà nay không còn cả hai, tức là đã tắt trong cài đặt máy hoặc từ chối
+ * hẳn. Gạt hộp thoại đi thì không để lại dấu, nên đếm số lần.
  */
 internal object PermissionRules {
-    data class Memory(val refused: Boolean = false, val fruitless: Int = 0)
+    data class Memory(val settled: Boolean = false, val fruitless: Int = 0)
 
     private const val MAX_FRUITLESS = 2
 
     fun state(granted: Boolean, rationale: Boolean, memory: Memory): PermissionState = when {
         granted -> PermissionState.GRANTED
         rationale -> PermissionState.ASKABLE
-        memory.refused || memory.fruitless >= MAX_FRUITLESS -> PermissionState.BLOCKED
+        memory.settled || memory.fruitless >= MAX_FRUITLESS -> PermissionState.BLOCKED
         else -> PermissionState.ASKABLE
     }
 
@@ -61,9 +62,9 @@ internal object PermissionRules {
         answered: Boolean,
         memory: Memory,
     ): Memory = when {
-        granted -> Memory()
-        rationale -> Memory(refused = true)
-        answered && !memory.refused -> memory.copy(fruitless = memory.fruitless + 1)
+        granted -> Memory(settled = true)
+        rationale -> Memory(settled = true)
+        answered && !memory.settled -> memory.copy(fruitless = memory.fruitless + 1)
         else -> memory
     }
 }

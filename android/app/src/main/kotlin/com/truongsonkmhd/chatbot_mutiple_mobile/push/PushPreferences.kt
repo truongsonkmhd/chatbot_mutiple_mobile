@@ -18,12 +18,12 @@ internal class PushPreferences(context: Context) : PushStore {
 
     var permission: PermissionRules.Memory
         get() = PermissionRules.Memory(
-            refused = prefs.getBoolean(REFUSED, false),
+            settled = prefs.getBoolean(SETTLED, false),
             fruitless = prefs.getInt(FRUITLESS, 0),
         )
         set(value) {
             prefs.edit()
-                .putBoolean(REFUSED, value.refused)
+                .putBoolean(SETTLED, value.settled)
                 .putInt(FRUITLESS, value.fruitless)
                 .apply()
         }
@@ -56,7 +56,7 @@ internal class PushPreferences(context: Context) : PushStore {
         const val SERVER_KEY = "server_key"
         const val CONFIRMED = "confirmed"
         const val ABANDONED = "abandoned"
-        const val REFUSED = "permission_refused"
+        const val SETTLED = "permission_settled"
         const val FRUITLESS = "permission_fruitless"
     }
 }

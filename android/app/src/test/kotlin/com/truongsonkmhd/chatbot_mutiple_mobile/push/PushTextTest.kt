@@ -49,6 +49,14 @@ class PushTextTest {
     }
 
     @Test
+    fun `thong bao thu hien tieng Viet`() {
+        assertEquals(
+            PushNote("Thông báo thử", "Máy này nhận được thông báo", null),
+            read(null, "This is a test", "Test Notification", sessionId = ""),
+        )
+    }
+
+    @Test
     fun `cac loai khac`() {
         assertEquals(
             PushNote("Khách đang chờ", "Có cuộc trò chuyện cần người tiếp nhận", session),

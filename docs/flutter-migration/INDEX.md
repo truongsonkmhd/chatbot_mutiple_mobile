@@ -15,8 +15,9 @@
 | F006 | Giao hội thoại cho đồng nghiệp | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 | F007 | Trả lời Zalo cá nhân (chỉ chữ), duyệt và bỏ nháp AI | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật, tài khoản Zalo thật | Thử với một tài khoản Zalo thật |
 | F008 | Gửi tệp PDF, Word, Excel, TXT, CSV; chặn đính kèm theo kênh | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
+| F009 | Thông báo đẩy khi có tin mới (Android) | implemented | test tự động đạt; đã nhận thông báo thật qua Google trên máy ảo Android 15, gửi từ máy chủ giả; chưa chạy điện thoại thật, máy chủ thật; iOS chưa hỗ trợ | Thử trên điện thoại với máy chủ thật |
 
-Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 1132/1132 đạt, build được APK bản debug.
+Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 1206/1206 đạt, kiểm thử Kotlin 30/30 đạt, build được APK bản debug.
 
 Đã thử trên máy ảo Android 15 với máy chủ giả:
 
@@ -24,9 +25,10 @@ Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạ
 - Tiếp nhận, trả lại AI, đóng, giao đồng nghiệp, ghi chú, gửi tin lỗi rồi gửi lại.
 - Gửi ảnh từ thư viện và máy ảnh, gửi PDF; Messenger tách tệp và chữ thành hai tin; Telegram không có nút đính kèm.
 - Zalo cá nhân: duyệt nháp, gửi chữ, mất phản hồi (khách nhận một lần), kết quả chưa rõ, gửi lỗi.
+- Thông báo: đến cả khi app đã tắt khỏi bộ nhớ, chạm mở đúng hội thoại, không báo hội thoại đang xem, gửi thử, đăng xuất thì thôi nhận, bị chặn quyền thì mời mở cài đặt máy.
 
 Chưa kiểm: điện thoại thật, iOS, máy chủ thật, tài khoản Zalo thật, mở lại hội thoại và bỏ nháp trên máy ảo, TalkBack/VoiceOver, hội thoại rất dài trên máy yếu. Bản phát hành chưa có khoá ký riêng.
 
-Giới hạn đã biết: trên Android, tệp rất lớn được nạp vào bộ nhớ trước khi app kiểm dung lượng; một tệp không đọc được làm hỏng cả lượt chọn.
+Giới hạn đã biết: thông báo cần Google Play services và máy chủ bật thông báo đẩy; bấm "Buộc dừng" trong cài đặt máy thì không nhận cho tới khi mở lại app; màn hình khoá hiện tên khách trừ khi máy đặt ẩn nội dung nhạy cảm. Trên Android, tệp rất lớn được nạp vào bộ nhớ trước khi app kiểm dung lượng; một tệp không đọc được làm hỏng cả lượt chọn.
 
-Để đợt sau: thông báo đẩy, đăng nhập SSO, gửi ảnh qua Zalo cá nhân, giao cho nhóm, bố cục hai cột trên máy tính bảng.
+Để đợt sau: thông báo đẩy trên iOS (cần tài khoản Apple Developer), đăng nhập SSO, gửi ảnh qua Zalo cá nhân, giao cho nhóm, bố cục hai cột trên máy tính bảng.

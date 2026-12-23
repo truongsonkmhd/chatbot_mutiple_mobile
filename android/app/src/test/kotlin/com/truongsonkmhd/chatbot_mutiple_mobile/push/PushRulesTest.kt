@@ -79,8 +79,11 @@ class PushRulesTest {
     }
 
     @Test
-    fun `duoc cap thi quen lan tu choi cu`() {
-        assertEquals(Memory(), PermissionRules.observe(true, false, false, Memory(true, 2)))
+    fun `duoc cap roi bi tat trong cai dat may thi la bi chan`() {
+        val memory = PermissionRules.observe(true, false, false, Memory(false, 1))
+        assertEquals(Memory(settled = true), memory)
         assertEquals(PermissionState.GRANTED, state(true, false, Memory(true, 2)))
+        assertEquals(PermissionState.BLOCKED, state(false, false, memory))
+        assertEquals(PermissionState.ASKABLE, state(false, true, memory))
     }
 }

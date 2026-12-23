@@ -16,6 +16,7 @@ internal object PushText {
 
     private const val NEW_MESSAGE = " sent a new message."
     private const val REOPENED = " reopened a closed conversation."
+    private const val TEST_TITLE = "Test Notification"
     private const val OPEN_HINT = "Chạm để xem"
 
     private const val MAX_NAME = 60
@@ -32,8 +33,12 @@ internal object PushText {
                 "Khách đang chờ" to "Có cuộc trò chuyện cần người tiếp nhận"
             "notify_chat_assigned" -> "Bạn được giao một cuộc trò chuyện" to OPEN_HINT
             "notify_new_chat" -> "Cuộc trò chuyện mới" to OPEN_HINT
-            else -> clean(json.text("title"), MAX_TEXT).ifEmpty { "Thông báo mới" } to
-                clean(body, MAX_TEXT)
+            else -> if (json.text("title") == TEST_TITLE) {
+                "Thông báo thử" to "Máy này nhận được thông báo"
+            } else {
+                clean(json.text("title"), MAX_TEXT).ifEmpty { "Thông báo mới" } to
+                    clean(body, MAX_TEXT)
+            }
         }
         return PushNote(title, text, sessionId)
     }
