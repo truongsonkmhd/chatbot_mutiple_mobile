@@ -18,3 +18,6 @@ build/
 key.properties
 # Claude cục bộ
 .claude/settings.local.json
+
+# Hồ sơ nội bộ, chỉ để trên máy (kho này công khai)
+.local/
