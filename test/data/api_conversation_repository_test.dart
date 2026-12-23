@@ -209,6 +209,196 @@ void main() {
     expect((await late).status, ConversationStatus.closed);
   });
 
+  group('ghi chú', () {
+    final notesPath = actionPath('notes');
+    Map<String, Object?> note(
+      int id, {
+      String body = 'Khách cần xe',
+      String? userId = myUserId,
+      String? agentName,
+    }) => {
+      'id': id,
+      'body': body,
+      'user_id': userId,
+      'agent_name': agentName,
+      'created_at': '2026-01-01T03:00:00+00:00',
+    };
+    String withNotes(List<Map<String, Object?>> notes) =>
+        detailWith({'notes': notes});
+
+    Future<ConversationDetail> save([String body = 'Khách cần xe']) =>
+        conversations.addNote(
+          sessionId,
+          body: body,
+          currentUserId: myUserId,
+          knownNoteIds: {7, 3},
+        );
+    List<int> ids(ConversationDetail detail) => [
+      for (final note in detail.notes) note.id,
+    ];
+
+    test('lưu một lần rồi đọc lại', () async {
+      h.on(notesPath, (_) => reply(201, jsonEncode(note(8))));
+      h.on(detailPath, (_) => reply(200, withNotes([note(7), note(8)])));
+      expect(ids(await save()), [7, 8]);
+      expect(h.requests.map((r) => r.method), ['POST', 'GET']);
+      expect(jsonDecode(h.requests.first.body), {
+        'body': 'Khách cần xe',
+        'mentions': <Object>[],
+      });
+    });
+
+    test('đã lưu, đọc lại lỗi hoặc ra bản cũ: thêm vào bản gần nhất', () async {
+      final old = withNotes([note(7)]);
+      h.on(notesPath, (_) => reply(201, jsonEncode(note(8, body: 'Mới'))));
+      for (final Handler handler in [
+        (_) => reply(503),
+        (_) => reply(404),
+        (_) => reply(200, '{'),
+        (_) => reply(200, old),
+      ]) {
+        h.on(detailPath, (_) => reply(200, old));
+        final before = await conversations.fetch(sessionId);
+        h.on(detailPath, handler);
+        final detail = await save('Mới');
+        expect(ids(detail), [7, 8]);
+        expect(detail.notes.last.body, 'Mới');
+        expect(detail.messages, hasLength(before.messages.length));
+        expect(ids(before), [7]);
+      }
+      expect(h.sentTo(notesPath), hasLength(4));
+    });
+
+    test('đang lưu thì đọc hội thoại khác: vẫn còn bản gần nhất', () async {
+      h.on(detailPath, (_) => reply(200, withNotes([note(7)])));
+      await conversations.fetch(sessionId);
+      final pending = Completer<http.Response>();
+      h.on(notesPath, (_) => pending.future);
+      h.on('/api/v1/chats/khac', (_) => reply(200, withNotes([])));
+      final result = save();
+      await pumpEventQueue();
+      await conversations.fetch('khac');
+      h.on(detailPath, (_) => reply(503));
+      pending.complete(reply(201, jsonEncode(note(8))));
+      expect(ids(await result), [7, 8]);
+    });
+
+    test('đã lưu mà chưa từng đọc hội thoại: báo chưa rõ kết quả', () async {
+      h.on(notesPath, (_) => reply(201, jsonEncode(note(8))));
+      h.on(detailPath, (_) => reply(404));
+      await expectLater(
+        save(),
+        throwsA(
+          isA<UnexpectedResponseFailure>().having(
+            (f) => f.outcomeUnknown,
+            'chưa rõ',
+            isTrue,
+          ),
+        ),
+      );
+      expect(h.sentTo(notesPath), hasLength(1));
+    });
+
+    test('không rõ kết quả, đọc lại thấy ghi chú: coi là xong', () async {
+      for (final Handler? handler in [
+        null,
+        (_) => reply(502),
+        (_) => reply(201, '{'),
+        (_) => reply(201),
+      ]) {
+        h.requests.clear();
+        h.handlers.clear();
+        if (handler != null) h.on(notesPath, handler);
+        h.on(detailPath, (_) => reply(200, withNotes([note(7), note(8)])));
+        expect(ids(await save('  Khách cần xe\n')), [7, 8]);
+        expect(h.sentTo(notesPath), hasLength(1), reason: 'gửi một lần');
+      }
+    });
+
+    test('quá 15 giây rồi đọc lại', () async {
+      h.on(notesPath, (_) => Completer<http.Response>().future);
+      h.on(detailPath, (_) => reply(200, withNotes([note(8)])));
+      final result = save();
+      await pumpEventQueue();
+      await h.clock.elapse(const Duration(seconds: 14));
+      expect(h.sentTo(detailPath), isEmpty);
+      await h.clock.elapse(const Duration(seconds: 1));
+      expect(ids(await result), [8]);
+      expect(h.sentTo(notesPath), hasLength(1));
+    });
+
+    test('không rõ kết quả, không thấy ghi chú: ném lỗi gốc', () async {
+      h.on(notesPath, (_) => reply(502));
+      for (final Handler handler in [
+        (_) => reply(503),
+        for (final other in [
+          note(7),
+          note(5),
+          note(8, body: 'Khác'),
+          note(8, userId: colleagueId),
+          note(8, userId: null),
+          note(8, agentName: 'Trợ lý'),
+        ])
+          (_) => reply(200, withNotes([other])),
+      ]) {
+        h.on(detailPath, handler);
+        await expectLater(
+          save(),
+          throwsA(isA<ServerFailure>().having((f) => f.statusCode, 'mã', 502)),
+        );
+      }
+      expect(h.sentTo(notesPath), hasLength(7));
+    });
+
+    test('bị từ chối: giữ lời server, không đọc lại', () async {
+      for (final status in [400, 403, 404, 409, 422, 429]) {
+        h.on(notesPath, (_) => reply(status, errorJson('Lời gốc')));
+        await expectLater(
+          save(),
+          throwsA(
+            isA<RejectedFailure>().having((f) => f.detail, 'lời', 'Lời gốc'),
+          ),
+        );
+      }
+      expect(h.sentTo(detailPath), isEmpty);
+    });
+
+    test('token hết hạn: làm mới rồi lưu', () async {
+      h.on(refreshPath, (_) => tokens('2'));
+      h.on(
+        notesPath,
+        (r) => bearer(r) == 'Bearer access-2'
+            ? reply(201, jsonEncode(note(8)))
+            : reply(401),
+      );
+      h.on(detailPath, (_) => reply(200, withNotes([note(8)])));
+      expect(ids(await save()), [8]);
+      expect(h.sentTo(notesPath), hasLength(2));
+    });
+
+    test('đăng xuất lúc đang lưu hoặc đang đọc lại', () async {
+      for (final path in [notesPath, detailPath]) {
+        for (final status in [201, 502]) {
+          await h.signIn();
+          h.on(detailPath, (_) => reply(200, withNotes([])));
+          await conversations.fetch(sessionId);
+          final body = jsonEncode(note(8));
+          h.on(notesPath, (_) => reply(status, body));
+          final pending = Completer<http.Response>();
+          h.on(path, (_) => pending.future);
+          final result = expectLater(
+            save(),
+            throwsA(isA<SessionChangedFailure>()),
+          );
+          await pumpEventQueue();
+          await h.auth.signOut();
+          pending.complete(reply(status, body));
+          await result;
+        }
+      }
+    });
+  });
+
   group('gửi tin', () {
     Future<Object?> send() => conversations.sendMessage(
       sessionId,

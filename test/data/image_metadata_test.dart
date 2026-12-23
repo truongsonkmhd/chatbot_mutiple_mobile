@@ -268,6 +268,24 @@ void main() {
     expect(await decode(result), (1, 1));
   });
 
+  test('GIF kết thúc bằng khối mở rộng ngắn vẫn nhận', () async {
+    final end = gif.length - 1;
+    for (final tail in [
+      [0x21, 0xfe, 0],
+      [0x21, 0xfe, 2, 72, 105, 0],
+    ]) {
+      expect(strip(ImageFormat.gif, insert(gif, end, tail)), gif);
+    }
+    // Khối ứng dụng cụt thì vẫn là hỏng.
+    expect(
+      stripImageMetadata(
+        ImageFormat.gif,
+        insert(gif, end, [0x21, 0xff, 1, 65, 0]),
+      ),
+      isNull,
+    );
+  });
+
   test('tệp cụt: không ném lỗi', () {
     for (final (format, bytes) in [
       (ImageFormat.webp, webp),

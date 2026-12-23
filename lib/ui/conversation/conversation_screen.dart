@@ -22,6 +22,7 @@ import 'conversation_drafts.dart';
 import 'conversation_view_model.dart';
 import 'message_attachments.dart';
 import 'message_bubble.dart';
+import 'note_sheet.dart';
 import 'thread_items.dart';
 import 'thread_notice.dart';
 
@@ -194,6 +195,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _follow = true;
       _seen = _keys();
     });
+    if (!_scroll.hasClients) return;
     // Dừng quán tính đang chạy, nếu có.
     _scroll.jumpTo(_scroll.position.maxScrollExtent);
   }
@@ -237,6 +239,54 @@ class _ConversationScreenState extends State<ConversationScreen> {
       if (imagesGone) AppStrings.imagesGone,
       if (trimmed) AppStrings.imagesTrimmed,
     ]);
+  }
+
+  // Ghi chú nội bộ
+
+  Future<void> _writeNote() async {
+    if (_drafts.readNote(widget.sessionId).trim().isEmpty) {
+      _drafts.clearNoteUnsure(widget.sessionId);
+    }
+    _forgetSavedNote();
+    final saved = await showNoteSheet(
+      context,
+      draft: _drafts.readNote(widget.sessionId),
+      onChanged: (text) => _drafts.writeNote(widget.sessionId, text),
+      onSave: _saveNote,
+      isUnsure: () => _drafts.unsureNoteAfter(widget.sessionId) != null,
+    );
+    if (saved && mounted) _showLatest();
+  }
+
+  Future<NoteResult> _saveNote(String text) async {
+    final sessionId = widget.sessionId;
+    // Lần trước chưa rõ, nay đã thấy trong hội thoại: không lưu lần hai.
+    if (_forgetSavedNote()) return (saved: true, unsure: false, error: null);
+    // Đánh dấu trước khi gửi: hết phiên giữa chừng thì dấu vẫn còn.
+    final alreadyUnsure = _drafts.unsureNoteAfter(sessionId) != null;
+    _drafts.markNoteUnsure(sessionId, newestKnownId: _viewModel.newestNoteId);
+    final result = await _viewModel.saveNote(text);
+    // Tấm nhập có thể đã bị gỡ; ghi chú đã lưu thì nháp vẫn phải hết.
+    if (result.saved) _drafts.writeNote(sessionId, '');
+    // Lần này bị từ chối không nói gì về lần chưa rõ trước đó.
+    if (result.saved || (!result.unsure && !alreadyUnsure)) {
+      _drafts.clearNoteUnsure(sessionId);
+    }
+    return result;
+  }
+
+  /// Xoá nháp nếu lần lưu chưa rõ hoá ra đã xong.
+  bool _forgetSavedNote() {
+    final sessionId = widget.sessionId;
+    final afterId = _drafts.unsureNoteAfter(sessionId);
+    if (afterId == null ||
+        !_viewModel.hasMyNote(_drafts.readNote(sessionId), afterId: afterId)) {
+      return false;
+    }
+    _drafts
+      ..writeNote(sessionId, '')
+      ..clearNoteUnsure(sessionId);
+    return true;
   }
 
   // Ảnh
@@ -574,6 +624,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 value: _viewModel.reload,
                 child: const Text(AppStrings.refreshConversation),
               ),
+              if (_viewModel.canWriteNote)
+                PopupMenuItem(
+                  enabled: !busy,
+                  value: () => unawaited(_writeNote()),
+                  child: const Text(AppStrings.writeNote),
+                ),
               if (releaseInMenu)
                 PopupMenuItem(
                   enabled: !busy,
@@ -640,8 +696,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
   ) {
     final user = _viewModel.user;
     final canReply = _viewModel.actions.reply;
-    final typingInShortSpace =
-        canReply && _composerFocus.hasFocus && height < _shortBody;
+    // Bàn phím cũng có thể đang mở cho tấm ghi chú nằm trên màn này.
+    final typing =
+        _composerFocus.hasFocus ||
+        MediaQuery.viewInsetsOf(this.context).bottom > 0;
+    final typingInShortSpace = canReply && typing && height < _shortBody;
     return Column(
       children: [
         Expanded(

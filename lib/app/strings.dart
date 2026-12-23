@@ -234,6 +234,19 @@ abstract final class AppStrings {
   static const notDelivered = 'Không gửi được';
   static const deliveryBlocked = 'Chưa gửi được: Meta đã chặn câu trả lời này';
 
+  // Ghi chú nội bộ
+  static const noteMaxLength = 4000;
+  static const writeNote = 'Viết ghi chú nội bộ';
+  static const notePrivate = 'Khách không thấy ghi chú này';
+  static const noteHint = 'Viết cho đồng nghiệp…';
+  static const closeNote = 'Đóng ghi chú';
+  static const saveNote = 'Lưu';
+  static const savingNote = 'Đang lưu…';
+  static const noteOutcomeUnknown =
+      'Chưa rõ ghi chú đã lưu chưa. Xem lại trước khi gửi lại.';
+  static const errorNoteForbidden =
+      'Bạn không có quyền ghi chú trong cuộc trò chuyện này.';
+
   // Gửi ảnh
   static const addImage = 'Thêm ảnh';
   static const fromLibrary = 'Chọn từ thư viện';

@@ -20,6 +20,10 @@ enum ThreadAction { takeOver, release, close, reopen }
 
 typedef ActionResult = ({bool succeeded, String message});
 
+/// [unsure]: server có thể đã lưu. [error] null mà chưa lưu: không gửi gì, hoặc
+/// phiên đã đổi.
+typedef NoteResult = ({bool saved, bool unsure, String? error});
+
 /// [attempt] tăng mỗi lần phải tải lại ảnh, để widget bỏ kết quả lỗi cũ.
 typedef ThreadImage = ({Uri url, int attempt, bool reloading});
 
@@ -67,6 +71,7 @@ class ConversationViewModel extends ChangeNotifier {
   DateTime? _loadedAt;
   AppFailure? _failure;
   ThreadAction? _running;
+  bool _savingNote = false;
   List<OutgoingMessage> _outgoing = const [];
   Set<String> _rejected = const {};
 
@@ -107,6 +112,9 @@ class ConversationViewModel extends ChangeNotifier {
       reopen: false,
     ),
   };
+
+  /// Không cần đang giữ, viết được cả khi đã đóng.
+  bool get canWriteNote => _detail != null && (user?.canManageChats ?? false);
 
   List<ThreadEntry> get entries => mergeThread(
     _detail?.messages ?? const [],
@@ -257,6 +265,74 @@ class ConversationViewModel extends ChangeNotifier {
     }
   }
 
+  int get newestNoteId => (_detail?.notes ?? const <ConversationNote>[]).fold(
+    0,
+    (newest, note) => note.id > newest ? note.id : newest,
+  );
+
+  /// Hội thoại đã có ghi chú của mình đúng nội dung này, mới hơn [afterId].
+  bool hasMyNote(String text, {required int afterId}) {
+    final body = text.trim();
+    final myId = user?.id;
+    return (_detail?.notes ?? const <ConversationNote>[]).any(
+      (note) =>
+          note.id > afterId &&
+          note.userId == myId &&
+          note.agentName == null &&
+          note.body.trim() == body,
+    );
+  }
+
+  /// Lưu ghi chú nội bộ. Không đi qua hàng gửi cho khách.
+  Future<NoteResult> saveNote(String text) async {
+    final body = text.trim();
+    final detail = _detail;
+    final user = this.user;
+    if (_disposed ||
+        _savingNote ||
+        detail == null ||
+        user == null ||
+        body.isEmpty ||
+        body.runes.length > AppStrings.noteMaxLength) {
+      return (saved: false, unsure: false, error: null);
+    }
+    _savingNote = true;
+    // Bỏ lượt tải đang bay: nó có thể chưa có ghi chú này.
+    _syncPolling();
+    try {
+      final after = await _conversations.addNote(
+        sessionId,
+        body: body,
+        currentUserId: user.id,
+        knownNoteIds: {for (final note in detail.notes) note.id},
+      );
+      // Như một lượt tải: vẫn báo nếu vừa mất quyền giữ.
+      if (!_disposed) _onData(after);
+      return (saved: true, unsure: false, error: null);
+    } on SessionChangedFailure {
+      return (saved: false, unsure: true, error: null);
+    } catch (error) {
+      _due = true;
+      return (
+        saved: false,
+        unsure: error is! AppFailure || error.outcomeUnknown,
+        error: _noteFailureText(error),
+      );
+    } finally {
+      _savingNote = false;
+      _syncPolling();
+      _notify();
+    }
+  }
+
+  static String _noteFailureText(Object error) => switch (error) {
+    ForbiddenFailure() => AppStrings.errorNoteForbidden,
+    NotFoundFailure() => AppStrings.conversationGone,
+    AppFailure(outcomeUnknown: false) => failureText(error),
+    // Lỗi lạ cũng có thể xảy ra sau khi server đã lưu.
+    _ => AppStrings.noteOutcomeUnknown,
+  };
+
   static String _successText(ThreadAction action, Conversation before) =>
       switch (action) {
         ThreadAction.takeOver => AppStrings.takenOver,
@@ -291,7 +367,7 @@ class ConversationViewModel extends ChangeNotifier {
 
   void _syncPolling() {
     if (_disposed) return;
-    if (_visible && _running == null) {
+    if (_visible && _running == null && !_savingNote) {
       _poller.start(immediately: _due);
     } else {
       _poller.stop();

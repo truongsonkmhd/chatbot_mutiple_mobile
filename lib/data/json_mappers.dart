@@ -236,7 +236,7 @@ ConversationDetail detailFromJson(
     notes: _optionalList(
       json,
       'notes',
-      (item) => _orNull(() => _noteFromJson(item)),
+      (item) => _orNull(() => noteFromJson(item)),
     ).nonNulls.toList(),
     channelAccountId: optionalField<String>(json, 'channel_account_id'),
     transferReason: optionalField<String>(json, 'transfer_reason'),
@@ -288,7 +288,7 @@ Message _brokenMessage(Object? value, DateTime time, FileResolver resolveFile) {
   );
 }
 
-ConversationNote _noteFromJson(Object? value) {
+ConversationNote noteFromJson(Object? value) {
   final json = jsonObject(value);
   return ConversationNote(
     id: requiredField<int>(json, 'id'),

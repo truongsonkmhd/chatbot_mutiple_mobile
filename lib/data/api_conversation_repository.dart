@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
@@ -11,6 +12,8 @@ import 'api_client.dart';
 import 'json_mappers.dart';
 import 'reply_body.dart';
 
+typedef _Read = ({String sessionId, Uint8List body, ConversationDetail detail});
+
 final class ApiConversationRepository implements ConversationRepository {
   ApiConversationRepository(this._api) {
     _api.onSessionChanged(() => _last = null);
@@ -20,7 +23,7 @@ final class ApiConversationRepository implements ConversationRepository {
 
   /// Hội thoại đọc gần nhất. Phần lớn lượt làm mới nhận lại đúng nội dung cũ,
   /// khi đó dùng lại, khỏi giải mã.
-  ({String sessionId, Uint8List body, ConversationDetail detail})? _last;
+  _Read? _last;
 
   @override
   Future<ConversationDetail> fetch(String sessionId) async {
@@ -89,7 +92,44 @@ final class ApiConversationRepository implements ConversationRepository {
     required String body,
     required String currentUserId,
     required Set<int> knownNoteIds,
-  }) => throw UnimplementedError();
+  }) async {
+    final newestKnown = knownNoteIds.fold(0, max);
+    final before = _last;
+    final Object? saved;
+    final ConversationNote note;
+    try {
+      saved = await _api.post(
+        _action(sessionId, 'notes'),
+        json: {'body': body, 'mentions': const <String>[]},
+      );
+      note = noteFromJson(saved);
+    } on AppFailure catch (failure) {
+      if (!failure.outcomeUnknown) rethrow;
+      final current = await _fetchForCheck(sessionId);
+      final found =
+          current?.notes.any(
+            (note) =>
+                note.id > newestKnown &&
+                note.userId == currentUserId &&
+                note.agentName == null &&
+                note.body.trim() == body.trim(),
+          ) ??
+          false;
+      if (!found) rethrow;
+      return current!;
+    }
+
+    // Từ đây ghi chú đã lưu: không báo lỗi khiến người dùng lưu lần nữa.
+    final current = await _fetchForCheck(sessionId);
+    if (current != null && current.notes.any((other) => other.id == note.id)) {
+      return current;
+    }
+    for (final read in [_last, before].nonNulls) {
+      if (read.sessionId == sessionId) return _withNote(read, note.id, saved);
+    }
+    // Chưa từng đọc hội thoại này: lỗi "chưa rõ kết quả", không phải "hỏng".
+    throw const UnexpectedResponseFailure();
+  }
 
   @override
   Future<ReplyResult> sendMessage(
@@ -146,6 +186,17 @@ final class ApiConversationRepository implements ConversationRepository {
     } on AppFailure {
       return null;
     }
+  }
+
+  /// Bản đã đọc, thêm ghi chú vừa lưu.
+  ConversationDetail _withNote(_Read read, int id, Object? saved) {
+    if (read.detail.notes.any((note) => note.id == id)) return read.detail;
+    final json = jsonObject(ApiTransport.decodeBytes(read.body));
+    final notes = json['notes'];
+    return _detail({
+      ...json,
+      'notes': [if (notes is List<Object?>) ...notes, saved],
+    });
   }
 
   ConversationDetail _detail(Object? json) =>
