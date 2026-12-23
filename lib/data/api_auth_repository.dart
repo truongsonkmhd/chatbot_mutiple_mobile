@@ -31,6 +31,10 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   int _epoch = 0;
   bool _disposed = false;
 
+  /// Mã nhận thông báo của máy trong phiên này; đăng xuất gửi kèm để server
+  /// thôi đẩy tin tới đây. Mất khi đổi phiên.
+  String? deviceToken;
+
   Future<void>? _restoring;
   Future<void>? _refreshing;
 
@@ -131,6 +135,7 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   Future<void> signOut() async {
     final session = _session;
     if (session == null) return;
+    final deviceToken = this.deviceToken;
     _changeSession(null, const SignedOut(SignedOutReason.signedOut));
     final epoch = _epoch;
     var cleared = true;
@@ -139,7 +144,7 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     } catch (_) {
       cleared = false;
     }
-    final revoked = await _revoke(session);
+    final revoked = await _revoke(session, deviceToken: deviceToken);
     if (cleared && revoked || epoch != _epoch) return;
     _emit(const SignedOut(SignedOutReason.signedOutLocallyOnly));
   }
@@ -211,7 +216,7 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   }
 
   /// true khi thu hồi xong. Không ném lỗi.
-  Future<bool> _revoke(StoredSession session) async {
+  Future<bool> _revoke(StoredSession session, {String? deviceToken}) async {
     final deadline = clock.now().add(_revokeTimeout);
     Duration remaining() {
       final left = deadline.difference(clock.now());
@@ -222,6 +227,7 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       'POST',
       '/users/logout',
       headers: {'Authorization': 'Bearer $token'},
+      json: deviceToken == null ? null : {'fcm_token': deviceToken},
       timeout: remaining(),
     );
 
@@ -251,6 +257,7 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     _epoch++;
     _session = session;
     _refreshing = null;
+    deviceToken = null;
     _emit(state);
   }
 

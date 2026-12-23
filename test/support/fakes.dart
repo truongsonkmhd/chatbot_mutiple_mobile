@@ -17,6 +17,7 @@ import 'package:chatbot_mutiple_mobile/repositories/session_store.dart';
 import 'package:flutter/foundation.dart';
 
 import 'fake_clock.dart';
+import 'fake_push.dart';
 import 'fixtures.dart';
 
 class FakeAuthRepository extends ChangeNotifier implements AuthRepository {
@@ -446,6 +447,9 @@ AppDependencies fakeDependencies({
   FakeOutbox? outbox,
   FakeImageLibrary? images,
   FakeClock? clock,
+  FakePushDevice? pushDevice,
+  FakePushRepository? pushRepository,
+  FakePushStore? pushStore,
 }) => AppDependencies(
   auth: auth ?? FakeAuthRepository(),
   inbox: inbox ?? FakeInboxRepository(),
@@ -453,4 +457,7 @@ AppDependencies fakeDependencies({
   outbox: outbox ?? FakeOutbox(),
   images: images ?? FakeImageLibrary(),
   clock: clock ?? FakeClock(),
+  pushDevice: pushDevice,
+  pushRepository: pushRepository ?? FakePushRepository(),
+  pushStore: pushStore ?? FakePushStore(),
 );

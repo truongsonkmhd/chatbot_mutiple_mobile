@@ -78,6 +78,8 @@ class _NoteSheetState extends State<_NoteSheet> {
     final result = await widget.onSave(_controller.text);
     if (!mounted) return;
     if (result.saved) {
+      // Chạm thông báo có thể đã đóng tấm này trong lúc lưu.
+      if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
       Navigator.of(context).pop(true);
       return;
     }

@@ -205,6 +205,22 @@ final class ApiClient {
     read: ApiTransport.decode,
   );
 
+  Future<Object?> put(String path, {required Object json}) => _send(
+    'PUT',
+    path,
+    json: json,
+    timeout: defaultTimeout,
+    read: ApiTransport.decode,
+  );
+
+  Future<Object?> delete(String path, {Object? json}) => _send(
+    'DELETE',
+    path,
+    json: json,
+    timeout: defaultTimeout,
+    read: ApiTransport.decode,
+  );
+
   /// Như [post] với thân JSON do [encode] tạo. Phiên đổi trong lúc mã hóa thì
   /// không gửi.
   Future<Object?> postEncoded(

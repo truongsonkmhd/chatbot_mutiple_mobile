@@ -45,6 +45,7 @@ class ConversationScreen extends StatefulWidget {
     required this.images,
     required this.clock,
     this.zalo,
+    this.reloads,
   });
 
   final String sessionId;
@@ -56,6 +57,9 @@ class ConversationScreen extends StatefulWidget {
 
   /// null thì Zalo cá nhân chỉ xem.
   final ZaloChannel? zalo;
+
+  /// Báo khi cần tải lại ngay.
+  final Listenable? reloads;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
@@ -120,6 +124,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       zalo: widget.zalo,
     )..addListener(_onChanged);
     _viewModel.start();
+    widget.reloads?.addListener(_viewModel.reload);
     _lifecycle = AppLifecycleListener(
       onHide: _viewModel.hide,
       onShow: _viewModel.show,
@@ -130,6 +135,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void dispose() {
     _noticeTimer?.cancel();
     _lifecycle.dispose();
+    widget.reloads?.removeListener(_viewModel.reload);
     _viewModel.dispose();
     _composer.dispose();
     _composerFocus.dispose();
@@ -682,7 +688,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
       _showMessage(result.message);
       return;
     }
-    if (mounted && route != null && !route.isFirst) {
+    // Chạm thông báo có thể đã thay màn này bằng hội thoại khác.
+    if (mounted && route != null && route.isActive && !route.isFirst) {
       navigator
         ..popUntil((other) => other == route)
         ..pop();

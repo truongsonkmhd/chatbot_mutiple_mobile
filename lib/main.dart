@@ -9,10 +9,12 @@ import 'data/api_auth_repository.dart';
 import 'data/api_client.dart';
 import 'data/api_conversation_repository.dart';
 import 'data/api_inbox_repository.dart';
+import 'data/api_push_repository.dart';
 import 'data/api_zalo_repository.dart';
 import 'data/device_image_library.dart';
 import 'data/memory_outbox.dart';
 import 'data/memory_zalo_outbox.dart';
+import 'data/secure_push_store.dart';
 import 'data/secure_session_store.dart';
 import 'repositories/zalo_repository.dart';
 
@@ -53,5 +55,8 @@ AppDependencies _createDependencies(AppConfig config) {
       repository: zalo,
       outbox: MemoryZaloOutbox(repository: zalo, auth: auth, clock: clock),
     ),
+    pushDevice: null,
+    pushRepository: ApiPushRepository(api, auth),
+    pushStore: const SecurePushStore(),
   );
 }

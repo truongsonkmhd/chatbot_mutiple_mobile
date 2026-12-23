@@ -13,11 +13,14 @@ import 'package:chatbot_mutiple_mobile/data/api_auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_client.dart';
 import 'package:chatbot_mutiple_mobile/data/api_conversation_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_inbox_repository.dart';
+import 'package:chatbot_mutiple_mobile/data/api_push_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_zalo_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_outbox.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_zalo_outbox.dart';
+import 'package:chatbot_mutiple_mobile/data/secure_push_store.dart';
 import 'package:chatbot_mutiple_mobile/data/secure_session_store.dart';
 import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
+import 'package:chatbot_mutiple_mobile/repositories/push_device.dart';
 import 'package:chatbot_mutiple_mobile/repositories/zalo_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -131,11 +134,20 @@ final class QaServer {
     qaRecent => _recent(request),
     qaCounts => _counts(request),
     qaTeammates => _teammates(request),
-    final path => zalo?.call(request) ?? _conversation(request, path),
+    final path =>
+      push?.call(request) ??
+          zalo?.call(request) ??
+          _conversation(request, path),
   };
 
   /// Phần Zalo cá nhân, xem `QaZalo`; null thì kênh tắt.
   http.Response? Function(http.Request request)? zalo;
+
+  /// Phần thông báo, xem `QaPush`; null thì server chưa có.
+  http.Response? Function(http.Request request)? push;
+
+  /// Nhận thân của lệnh đăng xuất thành công.
+  void Function(QaAccount account, String body)? onLogout;
 
   /// Đồng nghiệp ngoài [an] và [binh]; không đăng nhập được.
   final List<QaAccount> colleagues = [];
@@ -478,6 +490,7 @@ final class QaServer {
     final session = sessionOf(request);
     if (session == null) return json(401, {'detail': 'Expired'});
     revoked.add(session.sid);
+    onLogout?.call(session.account, request.body);
     return json(200, {'message': 'ok'});
   }
 
@@ -609,6 +622,9 @@ final class QaApp {
 
   /// Khác null thì dùng thay [images]; đặt trước khi mở app.
   ImageLibrary? library;
+
+  /// null thì app không có phần thông báo; đặt trước khi mở app.
+  PushDevice? pushDevice;
   late AppDependencies dependencies;
   int _launches = 0;
 
@@ -636,6 +652,9 @@ final class QaApp {
         clock: clock,
       ),
       clock: clock,
+      pushDevice: pushDevice,
+      pushRepository: ApiPushRepository(api, auth),
+      pushStore: const SecurePushStore(),
       zalo: ZaloChannel(
         repository: zalo,
         outbox: MemoryZaloOutbox(repository: zalo, auth: auth, clock: clock),

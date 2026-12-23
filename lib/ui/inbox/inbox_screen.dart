@@ -5,6 +5,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/app.dart' show confirmSignOut;
+import '../../app/push_controller.dart';
+import '../../app/push_strings.dart';
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../core/clock.dart';
@@ -13,6 +15,8 @@ import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/inbox_repository.dart';
 import '../common/stale_strip.dart';
+import '../push/push_prompt_strip.dart';
+import '../push/push_settings_screen.dart';
 import 'conversation_tile.dart';
 import 'inbox_view_model.dart';
 
@@ -24,6 +28,7 @@ class InboxScreen extends StatefulWidget {
     required this.clock,
     required this.onOpen,
     this.unsentCount,
+    this.push,
   });
 
   final AuthRepository auth;
@@ -35,6 +40,9 @@ class InboxScreen extends StatefulWidget {
 
   /// Số tin chưa gửi, để cảnh báo trước khi đăng xuất.
   final int Function()? unsentCount;
+
+  /// null thì không có phần thông báo.
+  final PushController? push;
 
   @override
   State<InboxScreen> createState() => _InboxScreenState();
@@ -136,15 +144,24 @@ class _InboxScreenState extends State<InboxScreen> {
     FocusScope.of(context).unfocus();
     final user = _user;
     if (user == null) return;
-    final signOut = await showModalBottomSheet<bool>(
+    final push = widget.push;
+    final action = await showModalBottomSheet<_AccountAction>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (context) => _AccountSheet(user: user),
+      builder: (context) => _AccountSheet(user: user, hasPush: push != null),
     );
-    if (!mounted || signOut != true) return;
-    await _signOut();
+    if (!mounted) return;
+    switch (action) {
+      case _AccountAction.signOut:
+        await _signOut();
+      case _AccountAction.push when push != null:
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(builder: (_) => PushSettingsScreen(push: push)),
+        );
+      default:
+    }
   }
 
   Future<void> _signOut() => confirmSignOut(
@@ -203,7 +220,10 @@ class _InboxScreenState extends State<InboxScreen> {
                 children: [
                   _searchField(),
                   Expanded(
-                    child: StaleStrip(text: _staleText, child: _body()),
+                    child: PushPromptStrip(
+                      push: widget.push,
+                      child: StaleStrip(text: _staleText, child: _body()),
+                    ),
                   ),
                 ],
               ),
@@ -575,10 +595,13 @@ class _ViewsSheet extends StatelessWidget {
   }
 }
 
+enum _AccountAction { push, signOut }
+
 class _AccountSheet extends StatelessWidget {
-  const _AccountSheet({required this.user});
+  const _AccountSheet({required this.user, required this.hasPush});
 
   final AppUser user;
+  final bool hasPush;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -593,10 +616,16 @@ class _AccountSheet extends StatelessWidget {
           subtitle: user.fullName.isEmpty ? null : Text(user.email),
         ),
         const Divider(),
+        if (hasPush)
+          ListTile(
+            leading: const Icon(Icons.notifications_outlined),
+            title: const Text(PushStrings.title),
+            onTap: () => Navigator.of(context).pop(_AccountAction.push),
+          ),
         ListTile(
           leading: const Icon(Icons.logout),
           title: const Text(AppStrings.signOut),
-          onTap: () => Navigator.of(context).pop(true),
+          onTap: () => Navigator.of(context).pop(_AccountAction.signOut),
         ),
       ],
     ),

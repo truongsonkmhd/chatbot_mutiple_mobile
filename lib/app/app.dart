@@ -8,6 +8,7 @@ import '../ui/conversation/conversation_screen.dart';
 import '../ui/inbox/inbox_screen.dart';
 import '../ui/login/login_screen.dart';
 import 'dependencies.dart';
+import 'push_navigation.dart';
 import 'strings.dart';
 import 'theme.dart';
 
@@ -41,6 +42,7 @@ Widget _inbox(
   clock: dependencies.clock,
   onOpen: onOpen,
   unsentCount: () => dependencies.unsentCount,
+  push: dependencies.push,
 );
 
 Widget _conversation(
@@ -55,6 +57,7 @@ Widget _conversation(
   images: dependencies.images,
   zalo: dependencies.zalo,
   clock: dependencies.clock,
+  reloads: dependencies.push?.reloads,
 );
 
 /// Gốc của app: chọn màn theo phiên đăng nhập.
@@ -81,12 +84,16 @@ typedef _OpenConversation = ({String userId, String sessionId});
 
 class _ChatBotMultiAppState extends State<ChatBotMultiApp> {
   _OpenConversation? _open;
+  late final _push = PushNavigation(_auth, widget.dependencies.push);
+  Object? _shell;
+  late NavigatorObserver _observer;
 
   AuthRepository get _auth => widget.dependencies.auth;
 
   @override
   void initState() {
     super.initState();
+    _push.start();
     _auth.addListener(_onAuthChanged);
     unawaited(_auth.restore());
   }
@@ -94,6 +101,7 @@ class _ChatBotMultiAppState extends State<ChatBotMultiApp> {
   @override
   void dispose() {
     _auth.removeListener(_onAuthChanged);
+    _push.dispose();
     super.dispose();
   }
 
@@ -126,17 +134,20 @@ class _ChatBotMultiAppState extends State<ChatBotMultiApp> {
         inboxBuilder: widget.inboxBuilder,
         conversationBuilder: widget.conversationBuilder,
         resumeSessionId: _open?.sessionId,
+        target: _push.target,
         onOpened: (sessionId) =>
             _open = (userId: user.id, sessionId: sessionId),
         onClosed: () => _open = null,
       ),
     };
     final canView = state is SignedIn && state.user.canViewChats;
-    return _AppShell(
-      // Đổi phiên hoặc mất quyền xem: bỏ mọi route và hộp thoại cũ.
-      key: ValueKey((_auth.epoch, canView)),
-      home: home,
-    );
+    // Đổi phiên hoặc mất quyền xem: bỏ mọi route và hộp thoại cũ.
+    final shell = (_auth.epoch, canView);
+    if (shell != _shell) {
+      _shell = shell;
+      _observer = _push.newObserver();
+    }
+    return _AppShell(key: ValueKey(shell), observer: _observer, home: home);
   }
 }
 
@@ -147,6 +158,7 @@ class _InboxHost extends StatefulWidget {
     required this.inboxBuilder,
     required this.conversationBuilder,
     required this.resumeSessionId,
+    required this.target,
     required this.onOpened,
     required this.onClosed,
   });
@@ -155,6 +167,9 @@ class _InboxHost extends StatefulWidget {
   final InboxBuilder inboxBuilder;
   final ConversationBuilder conversationBuilder;
   final String? resumeSessionId;
+
+  /// Hội thoại của thông báo vừa chạm.
+  final ValueNotifier<String?> target;
   final ValueChanged<String> onOpened;
   final VoidCallback onClosed;
 
@@ -163,33 +178,77 @@ class _InboxHost extends StatefulWidget {
 }
 
 class _InboxHostState extends State<_InboxHost> {
-  bool _showing = false;
+  /// Hội thoại đang mở; null khi đang ở hộp thư.
+  ({String sessionId, Route<void> route})? _current;
+
+  /// Xong khi màn trong [_current] đóng.
+  Future<void> _closed = Future.value();
 
   @override
   void initState() {
     super.initState();
-    final resume = widget.resumeSessionId;
-    if (resume == null) return;
+    widget.target.addListener(_openTarget);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_open(resume));
+      if (!mounted) return;
+      _openTarget();
+      final resume = widget.resumeSessionId;
+      if (resume != null) unawaited(_open(resume));
     });
+  }
+
+  @override
+  void dispose() {
+    widget.target.removeListener(_openTarget);
+    super.dispose();
   }
 
   Future<void> _open(String sessionId) async {
     // Chạm nhanh hai lần chỉ mở một màn.
-    if (_showing) return;
-    _showing = true;
-    widget.onOpened(sessionId);
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (context) =>
-            widget.conversationBuilder(context, widget.dependencies, sessionId),
-      ),
+    if (_current != null) return;
+    _show(sessionId);
+    // Chạm thông báo có thể thay bằng hội thoại khác: chờ tới khi về hộp thư.
+    Future<void>? waited;
+    while (!identical(waited, _closed)) {
+      await (waited = _closed);
+    }
+  }
+
+  /// Mở hội thoại của thông báo vừa chạm, bỏ hộp thoại và màn đang che.
+  void _openTarget() {
+    final sessionId = widget.target.value;
+    if (sessionId == null) return;
+    widget.target.value = null;
+    final open = _current;
+    final current = open != null && open.route.isActive ? open : null;
+    Navigator.of(context).popUntil(
+      (route) => current == null ? route.isFirst : route == current.route,
     );
-    // Hết phiên cũng gỡ màn này: khi đó giữ lại để mở tiếp sau đăng nhập.
-    if (!mounted) return;
-    _showing = false;
-    widget.onClosed();
+    if (current?.sessionId == sessionId) {
+      widget.dependencies.push?.requestReload();
+    } else {
+      FocusManager.instance.primaryFocus?.unfocus();
+      _show(sessionId, replace: current != null);
+    }
+  }
+
+  void _show(String sessionId, {bool replace = false}) {
+    final route = MaterialPageRoute<void>(
+      settings: RouteSettings(arguments: ConversationPage(sessionId)),
+      builder: (context) =>
+          widget.conversationBuilder(context, widget.dependencies, sessionId),
+    );
+    _current = (sessionId: sessionId, route: route);
+    widget.onOpened(sessionId);
+    final navigator = Navigator.of(context);
+    final popped = replace
+        ? navigator.pushReplacement<void, void>(route)
+        : navigator.push(route);
+    _closed = popped.then((_) {
+      // Hết phiên cũng gỡ màn này: khi đó giữ lại để mở tiếp sau đăng nhập.
+      if (!mounted || _current?.route != route) return;
+      _current = null;
+      widget.onClosed();
+    });
   }
 
   @override
@@ -211,7 +270,8 @@ class ConfigErrorApp extends StatelessWidget {
 }
 
 class _AppShell extends StatelessWidget {
-  const _AppShell({super.key, required this.home});
+  const _AppShell({super.key, this.observer, required this.home});
+  final NavigatorObserver? observer;
   final Widget home;
 
   @override
@@ -221,6 +281,7 @@ class _AppShell extends StatelessWidget {
     theme: AppTheme.light,
     darkTheme: AppTheme.dark,
     themeMode: ThemeMode.system,
+    navigatorObservers: [?observer],
     locale: const Locale('vi'),
     supportedLocales: const [Locale('vi')],
     localizationsDelegates: const [
