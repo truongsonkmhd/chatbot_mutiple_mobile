@@ -225,6 +225,39 @@ void main() {
     expect(auth.signOutCalls, 1);
   });
 
+  testWidgets('bảng chọn không nằm dưới thanh điều hướng của máy', (
+    tester,
+  ) async {
+    const bar = 48.0;
+    tester.view.padding = FakeViewPadding(
+      bottom: bar * tester.view.devicePixelRatio,
+    );
+    addTearDown(tester.view.reset);
+    inbox.counts = testCounts(waiting: 1, mine: 2, open: 5);
+    await pumpInbox(tester);
+    final limit =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio - bar;
+    Finder tile(String text) => find.widgetWithText(ListTile, text);
+
+    await tester.tap(find.byTooltip(AppStrings.account));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(tile(AppStrings.signOut)).bottom,
+      lessThanOrEqualTo(limit),
+    );
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(AppStrings.views));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListTile).first, const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(
+      tester.getRect(find.byType(ListTile).last).bottom,
+      lessThanOrEqualTo(limit),
+    );
+  });
+
   testWidgets('cuộn gần cuối thì tải thêm', (tester) async {
     inbox.rows = summaries(30);
     await pumpInbox(tester);

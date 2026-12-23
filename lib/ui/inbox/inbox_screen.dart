@@ -520,43 +520,46 @@ class _ViewsSheet extends StatelessWidget {
       );
     final showSnoozed =
         (counts?.snoozed ?? 0) > 0 || selected.view == InboxView.snoozed;
-    return ListView(
-      shrinkWrap: true,
-      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-      children: [
-        for (final view in const [
-          InboxView.mine,
-          InboxView.mentions,
-          InboxView.waiting,
-          InboxView.open,
-          InboxView.snoozed,
-          InboxView.ai,
-          InboxView.resolvedByAi,
-          InboxView.closed,
-          InboxView.negative,
-        ])
-          if (view != InboxView.snoozed || showSnoozed) _tile(context, view),
-        if (channels.isNotEmpty) ...[
-          const Divider(),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.xs,
-            ),
-            child: Semantics(
-              header: true,
-              child: Text(
-                AppStrings.channels,
-                style: Theme.of(context).textTheme.titleMedium,
+    return SafeArea(
+      top: false,
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+        children: [
+          for (final view in const [
+            InboxView.mine,
+            InboxView.mentions,
+            InboxView.waiting,
+            InboxView.open,
+            InboxView.snoozed,
+            InboxView.ai,
+            InboxView.resolvedByAi,
+            InboxView.closed,
+            InboxView.negative,
+          ])
+            if (view != InboxView.snoozed || showSnoozed) _tile(context, view),
+          if (channels.isNotEmpty) ...[
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.xs,
+              ),
+              child: Semantics(
+                header: true,
+                child: Text(
+                  AppStrings.channels,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               ),
             ),
-          ),
-          for (final channel in channels)
-            _tile(context, InboxView.open, channel: channel),
+            for (final channel in channels)
+              _tile(context, InboxView.open, channel: channel),
+          ],
         ],
-      ],
+      ),
     );
   }
 
@@ -578,22 +581,25 @@ class _AccountSheet extends StatelessWidget {
   final AppUser user;
 
   @override
-  Widget build(BuildContext context) => ListView(
-    shrinkWrap: true,
-    padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-    children: [
-      ListTile(
-        leading: const Icon(Icons.account_circle_outlined),
-        title: Text(user.fullName.isEmpty ? user.email : user.fullName),
-        subtitle: user.fullName.isEmpty ? null : Text(user.email),
-      ),
-      const Divider(),
-      ListTile(
-        leading: const Icon(Icons.logout),
-        title: const Text(AppStrings.signOut),
-        onTap: () => Navigator.of(context).pop(true),
-      ),
-    ],
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: ListView(
+      shrinkWrap: true,
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      children: [
+        ListTile(
+          leading: const Icon(Icons.account_circle_outlined),
+          title: Text(user.fullName.isEmpty ? user.email : user.fullName),
+          subtitle: user.fullName.isEmpty ? null : Text(user.email),
+        ),
+        const Divider(),
+        ListTile(
+          leading: const Icon(Icons.logout),
+          title: const Text(AppStrings.signOut),
+          onTap: () => Navigator.of(context).pop(true),
+        ),
+      ],
+    ),
   );
 }
 
