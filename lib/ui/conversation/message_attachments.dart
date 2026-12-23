@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../models/message.dart';
+import '../../models/outgoing_image.dart';
 import 'conversation_view_model.dart';
 
 /// Ảnh trong khung cố định để cuộn không nhảy. Link ký tự mang quyền xem nên
@@ -55,6 +56,41 @@ class AttachmentImage extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Ảnh còn trong máy, chưa có bản trên server. Người gọi lo nhãn đọc.
+///
+/// Cùng [OutgoingImage.bytes] thì dùng lại bản đã giải mã.
+class MemoryPhoto extends StatelessWidget {
+  const MemoryPhoto({super.key, required this.image, required this.size});
+
+  final OutgoingImage image;
+  final Size size;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(
+      size.width < AttachmentImage.size.width
+          ? AppRadius.bubbleTail
+          : AppRadius.bubble,
+    ),
+    child: SizedBox.fromSize(
+      size: size,
+      child: ColoredBox(
+        color: AppColors.of(context).teamBubble,
+        child: Image.memory(
+          image.bytes,
+          fit: BoxFit.cover,
+          cacheWidth: (size.width * 2 * MediaQuery.devicePixelRatioOf(context))
+              .round(),
+          gaplessPlayback: true,
+          excludeFromSemantics: true,
+          errorBuilder: (_, _, _) =>
+              const Center(child: Icon(Icons.image_outlined)),
+        ),
+      ),
+    ),
+  );
 }
 
 String _labelOf(Attachment attachment) {

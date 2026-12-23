@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/data/api_conversation_repository.dart';
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
 import 'package:chatbot_mutiple_mobile/repositories/conversation_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -234,6 +236,105 @@ void main() {
       await h.clock.elapse(const Duration(seconds: 1));
       await result;
       expect(h.requests, hasLength(1));
+    });
+
+    OutgoingImage image(String contentType, int size) => OutgoingImage(
+      bytes: Uint8List.fromList(List.generate(size, (i) => i % 256)),
+      filename: 'IMG_nha_rieng.HEIC',
+      contentType: contentType,
+    );
+
+    // Ảnh lớn được mã hóa ở isolate khác.
+    for (final size in [300, 400 * 1024]) {
+      test('ảnh $size byte: thân JSON đúng, không lộ tên gốc', () async {
+        h.on(actionPath('messages'), (_) => reply(200, sendResponseJson));
+        final images = [
+          image('image/jpeg', size),
+          image('image/png', 5),
+          image('image/webp', 1),
+        ];
+        await conversations.sendMessage(
+          sessionId,
+          clientId: clientId,
+          text: 'Phòng đây ạ',
+          images: images,
+        );
+        final request = h.requests.single;
+        expect(request.headers['Content-Type'], 'application/json');
+        expect(jsonDecode(utf8.decode(request.bodyBytes)), {
+          'message': 'Phòng đây ạ',
+          'client_id': clientId,
+          'files': [
+            for (final (index, name) in [
+              'anh-1.jpg',
+              'anh-2.png',
+              'anh-3.webp',
+            ].indexed)
+              {
+                'content': base64Encode(images[index].bytes),
+                'filename': name,
+                'content_type': images[index].contentType,
+                'size': images[index].bytes.length,
+              },
+          ],
+        });
+      });
+    }
+
+    test('có ảnh thì 180 giây, chữ được rỗng', () async {
+      h.on(actionPath('messages'), (_) => Completer<http.Response>().future);
+      final result = expectLater(
+        conversations.sendMessage(
+          sessionId,
+          clientId: clientId,
+          text: '',
+          images: [image('image/gif', 10)],
+        ),
+        throwsA(isA<TimeoutFailure>()),
+      );
+      await pumpEventQueue();
+      expect(jsonDecode(h.requests.single.body)['message'], '');
+      await h.clock.elapse(const Duration(seconds: 179));
+      expect(h.clock.activeTimers, 1);
+      await h.clock.elapse(const Duration(seconds: 1));
+      await result;
+    });
+
+    test('đổi tài khoản lúc đang mã hóa ảnh: không gửi', () async {
+      h.on(actionPath('messages'), (_) => reply(200, sendResponseJson));
+      h.on(logoutPath, (_) => reply(200));
+      final result = expectLater(
+        conversations.sendMessage(
+          sessionId,
+          clientId: clientId,
+          text: '',
+          images: [image('image/png', 400 * 1024)],
+        ),
+        throwsA(isA<SessionChangedFailure>()),
+      );
+      unawaited(h.auth.signOut());
+      await h.auth.signIn(email: 'b@example.com', password: 'x');
+      await result;
+      expect(h.sentTo(actionPath('messages')), isEmpty);
+    });
+
+    test('token hết hạn: gửi lại đúng nội dung đó', () async {
+      h.on(refreshPath, (_) => tokens('2'));
+      h.on(
+        actionPath('messages'),
+        (r) => bearer(r) == 'Bearer access-2'
+            ? reply(200, sendResponseJson)
+            : reply(401),
+      );
+      await conversations.sendMessage(
+        sessionId,
+        clientId: clientId,
+        text: '',
+        images: [image('image/png', 10)],
+      );
+      final bodies = [for (final r in h.sentTo(actionPath('messages'))) r.body];
+      expect(bodies, hasLength(2));
+      expect(bodies.toSet(), hasLength(1));
     });
 
     test('lỗi giữ nguyên nghĩa', () async {

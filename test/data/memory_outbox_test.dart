@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_outbox.dart';
 import 'package:chatbot_mutiple_mobile/models/message.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -436,6 +438,103 @@ void main() {
       outbox.send(sessionId, 'a');
       auth.emit(SignedIn(testUser(permissions: manageAll)));
       expect(messages(), hasLength(1));
+    });
+  });
+
+  group('ảnh', () {
+    final photo = OutgoingImage(
+      bytes: Uint8List.fromList([1, 2, 3]),
+      filename: 'anh-1.jpg',
+      contentType: 'image/jpeg',
+    );
+    Matcher holdsPhoto() => predicate<OutgoingMessage>(
+      (m) => identical(m.images.single, photo),
+      'còn ảnh',
+    );
+
+    test('chỉ có ảnh cũng gửi; rỗng cả hai thì bỏ', () async {
+      outbox
+        ..send(sessionId, ' \n', images: [photo])
+        ..send(sessionId, ' ', images: []);
+      expect(messages().single, holdsPhoto());
+      await pumpEventQueue();
+      expect(server.sendCalls.single.text, '');
+      expect(server.sentImages.single.single, same(photo));
+    });
+
+    test('quá 3 ảnh thì chặn', () {
+      expect(
+        () => outbox.send(sessionId, 'x', images: List.filled(4, photo)),
+        throwsArgumentError,
+      );
+      expect(messages(), isEmpty);
+      outbox.send(sessionId, 'x', images: List.filled(3, photo));
+      expect(messages().single.images, hasLength(3));
+    });
+
+    test('đổi danh sách sau khi gửi không ảnh hưởng tin', () {
+      final images = [photo];
+      outbox.send(sessionId, 'x', images: images);
+      images.clear();
+      expect(messages().single, holdsPhoto());
+    });
+
+    test(
+      'gửi lại cùng client_id, cùng ảnh; giữ ảnh tới khi có tin thật',
+      () async {
+        outbox.send(sessionId, 'x', images: [photo]);
+        await pumpEventQueue();
+        await fail(0, const TimeoutFailure());
+        expect(messages().single, holdsPhoto());
+
+        final id = messages().single.clientId;
+        outbox.retry(id);
+        expect(messages().single, holdsPhoto());
+        expect(messages().single.maybeDelivered, isTrue);
+        await pumpEventQueue();
+        expect([for (final c in server.sendCalls) c.clientId], [id, id]);
+        expect(server.sentImages.last.single, same(photo));
+
+        await succeed(1);
+        expect(statuses(), [OutgoingStatus.sent]);
+        expect(messages().single, holdsPhoto());
+        outbox.reconcile(sessionId, [stored(id)]);
+        expect(messages(), isEmpty);
+      },
+    );
+
+    test(
+      'bị từ chối (422) hoặc không tới khách: còn ảnh để soạn lại',
+      () async {
+        outbox.send(sessionId, 'x', images: [photo]);
+        await pumpEventQueue();
+        await fail(0, const ValidationFailure('Tệp không hợp lệ'));
+        expect(statuses(), [OutgoingStatus.notSent]);
+        expect(messages().single, holdsPhoto());
+        expect(messages().single.failure, isA<ValidationFailure>());
+        expect(messages().single.maybeDelivered, isFalse);
+
+        outbox.retry(messages().single.clientId);
+        await pumpEventQueue();
+        await succeed(1, error: 'Kênh từ chối');
+        expect(statuses(), [OutgoingStatus.undelivered]);
+        expect(messages().single, holdsPhoto());
+      },
+    );
+
+    test('hết phiên rồi vào lại: còn ảnh, không tự gửi', () async {
+      outbox.send(sessionId, '', images: [photo]);
+      await pumpEventQueue();
+      auth.emit(const SignedOut(SignedOutReason.expired), newEpoch: true);
+      auth.emit(SignedIn(testUser()), newEpoch: true);
+      await pumpEventQueue();
+      expect(statuses(), [OutgoingStatus.notSent]);
+      expect(messages().single, holdsPhoto());
+      expect(server.sendCalls, hasLength(1));
+
+      outbox.retry(messages().single.clientId);
+      await pumpEventQueue();
+      expect(server.sentImages.last.single, same(photo));
     });
   });
 

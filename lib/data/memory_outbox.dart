@@ -65,13 +65,18 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
     String text, {
     List<OutgoingImage> images = const [],
   }) {
-    if (_disposed || text.trim().isEmpty) return;
+    if (images.length > OutgoingImage.maxPerMessage) {
+      throw ArgumentError.value(images.length, 'images', 'quá nhiều ảnh');
+    }
+    final blank = text.trim().isEmpty;
+    if (_disposed || blank && images.isEmpty) return;
     _start(
       OutgoingMessage(
         clientId: _uuidV4(),
         sessionId: sessionId,
-        text: text,
+        text: blank ? '' : text,
         createdAt: _clock.now(),
+        images: List.unmodifiable(images),
       ),
     );
   }
@@ -86,6 +91,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
         sessionId: message!.sessionId,
         text: message.text,
         createdAt: message.createdAt,
+        images: message.images,
         maybeDelivered:
             message.maybeDelivered || message.failure is! RejectedFailure,
       ),
@@ -161,6 +167,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
           sessionId: message.sessionId,
           text: message.text,
           createdAt: message.createdAt,
+          images: message.images,
           status: OutgoingStatus.notSent,
           failure: const UnexpectedResponseFailure(),
           maybeDelivered: true,
@@ -215,6 +222,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
       sessionId: message.sessionId,
       text: message.text,
       createdAt: message.createdAt,
+      images: message.images,
       status: status,
       failure: failure,
       serverMessage: reply?.message,
@@ -227,6 +235,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
         message.sessionId,
         clientId: message.clientId,
         text: message.text,
+        images: message.images,
       );
       // Xét cả lỗi kèm phản hồi lẫn trạng thái trên chính tin.
       final undelivered =

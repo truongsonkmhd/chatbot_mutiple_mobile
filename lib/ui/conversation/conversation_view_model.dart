@@ -8,6 +8,7 @@ import '../../core/failure.dart';
 import '../../core/poller.dart';
 import '../../models/conversation.dart';
 import '../../models/message.dart';
+import '../../models/outgoing_image.dart';
 import '../../models/outgoing_message.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
@@ -183,16 +184,17 @@ class ConversationViewModel extends ChangeNotifier {
   }
 
   /// true nếu tin đã vào hàng gửi.
-  bool send(String text) {
+  bool send(String text, {List<OutgoingImage> images = const []}) {
     final trimmed = text.trim();
     if (_disposed ||
         _running != null ||
         !actions.reply ||
-        trimmed.isEmpty ||
+        (trimmed.isEmpty && images.isEmpty) ||
+        images.length > OutgoingImage.maxPerMessage ||
         trimmed.runes.length > AppStrings.messageMaxLength) {
       return false;
     }
-    _outbox.send(sessionId, trimmed);
+    _outbox.send(sessionId, trimmed, images: images);
     return true;
   }
 

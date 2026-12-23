@@ -74,6 +74,7 @@ void main() {
                     auth: auth,
                     conversations: repo,
                     outbox: outbox,
+                    images: FakeImageLibrary(),
                     clock: clock,
                   ),
                 ),

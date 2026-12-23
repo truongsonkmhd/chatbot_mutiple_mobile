@@ -7,11 +7,18 @@ import '../../app/theme.dart';
 import '../../core/failure.dart';
 import '../../models/conversation.dart';
 import '../../models/message.dart';
+import '../../models/outgoing_image.dart';
 import '../../models/outgoing_message.dart';
 import '../common/failure_text.dart';
 import 'conversation_view_model.dart';
 import 'message_attachments.dart';
 import 'thread_items.dart';
+
+typedef ComposeAgain = void Function(
+  String text, {
+  List<OutgoingImage> images,
+  OutgoingMessage? discard,
+});
 
 /// Vẽ một mục trong khung tin nhắn, kèm vạch ngày nếu có.
 class ThreadItemView extends StatelessWidget {
@@ -46,8 +53,8 @@ class ThreadItemView extends StatelessWidget {
   final bool busy;
   final ValueChanged<OutgoingMessage> onResend;
 
-  /// Đưa chữ về nháp; kèm tin chưa lưu trên server để bỏ khỏi hàng gửi.
-  final void Function(String text, OutgoingMessage? discard) onCompose;
+  /// Đưa chữ và ảnh về nháp; kèm tin chưa lưu trên server để bỏ khỏi hàng gửi.
+  final ComposeAgain onCompose;
   final ValueChanged<OutgoingMessage> onDiscard;
 
   @override
@@ -136,7 +143,7 @@ class ThreadItemView extends StatelessWidget {
       busy: busy,
       actions: [
         if (undelivered && mine && text.isNotEmpty && canReply)
-          (AppStrings.compose, () => onCompose(text, null)),
+          (AppStrings.compose, () => onCompose(text)),
       ],
     );
   }
@@ -149,6 +156,7 @@ class ThreadItemView extends StatelessWidget {
       label: AppStrings.you,
       speaker: AppStrings.you,
       text: outgoing.text,
+      photos: outgoing.images,
       imageOf: imageOf,
       onOpenImage: onOpenImage,
       onReloadImage: onReloadImage,
@@ -174,7 +182,10 @@ class ThreadItemView extends StatelessWidget {
       actions: switch (outgoing.status) {
         OutgoingStatus.notSent => _unsentActions(outgoing),
         OutgoingStatus.undelivered when canReply => [
-          (AppStrings.compose, () => onCompose(outgoing.text, null)),
+          (
+            AppStrings.compose,
+            () => onCompose(outgoing.text, images: outgoing.images),
+          ),
         ],
         _ => const [],
       },
@@ -191,7 +202,14 @@ class ThreadItemView extends StatelessWidget {
     return [
       if (canReply && !mustEdit) (AppStrings.resend, () => onResend(outgoing)),
       if (rejected)
-        (AppStrings.compose, () => onCompose(outgoing.text, outgoing))
+        (
+          AppStrings.compose,
+          () => onCompose(
+            outgoing.text,
+            images: outgoing.images,
+            discard: outgoing,
+          ),
+        )
       else
         (AppStrings.discard, () => onDiscard(outgoing)),
     ];
@@ -248,6 +266,7 @@ class _Bubble extends StatelessWidget {
     required this.busy,
     this.products = const [],
     this.attachments = const [],
+    this.photos = const [],
     this.problems = const [],
     this.actions = const [],
   });
@@ -260,6 +279,9 @@ class _Bubble extends StatelessWidget {
   final String text;
   final List<ProductLine> products;
   final List<Attachment> attachments;
+
+  /// Ảnh còn trong máy của tin chưa có trên server.
+  final List<OutgoingImage> photos;
   final ThreadImage Function(Attachment attachment) imageOf;
   final ValueChanged<Attachment> onOpenImage;
   final ValueChanged<Attachment> onReloadImage;
@@ -295,12 +317,23 @@ class _Bubble extends StatelessWidget {
     final files = attachments.where((a) => !a.isImage);
     // Chỉ có ảnh thì không vẽ khung chữ rỗng.
     final imageOnly =
-        label == null && text.isEmpty && products.isEmpty && files.isEmpty;
+        text.isEmpty &&
+        products.isEmpty &&
+        files.isEmpty &&
+        (photos.isNotEmpty || attachments.isNotEmpty);
+    final labelLine = switch (label) {
+      null => null,
+      final label => Text(
+        label,
+        style: small?.copyWith(color: labelColor, fontWeight: FontWeight.w600),
+      ),
+    };
     final semanticLabel = [
       speaker,
       text,
       ...productLines,
       ...files.map(fileLabel),
+      if (photos.isNotEmpty) AppStrings.imageCount(photos.length),
       status,
       ...problems,
     ].where((part) => part.isNotEmpty).join(', ');
@@ -345,14 +378,7 @@ class _Bubble extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: AppSpacing.xs,
                       children: [
-                        if (label case final label?)
-                          Text(
-                            label,
-                            style: small?.copyWith(
-                              color: labelColor,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                        ?labelLine,
                         if (text.isNotEmpty) SelectableText(text, style: body),
                         for (final line in productLines)
                           SelectableText(line, style: body),
@@ -362,6 +388,11 @@ class _Bubble extends StatelessWidget {
                   ),
                 ),
               ),
+            // Người gửi đã có trong nhãn đọc ở dòng trạng thái.
+            if (imageOnly && labelLine != null)
+              ExcludeSemantics(child: labelLine),
+            for (final photo in photos)
+              MemoryPhoto(image: photo, size: AttachmentImage.size),
             for (final attachment in attachments)
               if (attachment.isImage) ...[
                 AttachmentImage(

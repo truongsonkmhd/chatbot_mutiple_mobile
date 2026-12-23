@@ -1,4 +1,5 @@
 import '../models/conversation.dart';
+import '../models/outgoing_image.dart';
 
 /// Toàn bộ chữ tiếng Việt của app, gom một chỗ để sau này dịch.
 abstract final class AppStrings {
@@ -225,10 +226,38 @@ abstract final class AppStrings {
   static const discardBody =
       'Tin sẽ bị xoá khỏi máy. Nếu máy chủ đã nhận được thì tin vẫn hiện '
       'trong cuộc trò chuyện.';
+  static String discardBodyWithImages(int count) =>
+      'Tin và $count ảnh kèm theo sẽ bị xoá khỏi máy. Nếu máy chủ đã nhận '
+      'được thì tin vẫn hiện trong cuộc trò chuyện.';
   static const movedToDraft =
-      'Đã đưa chữ về nháp. Nháp hiện lại khi bạn giữ cuộc trò chuyện này.';
+      'Đã đưa tin về nháp. Nháp hiện lại khi bạn giữ cuộc trò chuyện này.';
   static const notDelivered = 'Không gửi được';
   static const deliveryBlocked = 'Chưa gửi được: Meta đã chặn câu trả lời này';
+
+  // Gửi ảnh
+  static const addImage = 'Thêm ảnh';
+  static const fromLibrary = 'Chọn từ thư viện';
+  static const fromCamera = 'Chụp ảnh';
+  static const imageLimitReached =
+      'Đã đủ ${OutgoingImage.maxPerMessage} ảnh cho một tin.';
+  static const imagesTrimmed =
+      'Mỗi tin tối đa ${OutgoingImage.maxPerMessage} ảnh nên một số ảnh '
+      'đã bị bỏ.';
+  static const imagePermissionTitle = 'Chưa có quyền dùng ảnh';
+  static const imagePermissionBody =
+      'Mở ứng dụng Cài đặt của máy, tìm $appName trong danh sách ứng dụng, '
+      'bật quyền Ảnh rồi quay lại đây thử lại.';
+  static const cameraPermissionTitle = 'Chưa có quyền dùng máy ảnh';
+  static const cameraPermissionBody =
+      'Mở ứng dụng Cài đặt của máy, tìm $appName trong danh sách ứng dụng, '
+      'bật quyền Máy ảnh rồi quay lại đây thử lại.';
+  static const understood = 'Đã hiểu';
+  static const libraryUnavailable = 'Không mở được thư viện ảnh. Thử lại sau.';
+  static const cameraUnavailable = 'Không mở được máy ảnh. Thử lại sau.';
+  static String removeImage(int number) => 'Ảnh $number, bỏ';
+  static String imageCount(int count) => '$count ảnh';
+  static String imagesRejected(int count) =>
+      'Đã bỏ $count ảnh vì quá nặng hoặc sai loại.';
 
   static String aiMessageLabel(String agent) => '✦ $agent · AI';
 

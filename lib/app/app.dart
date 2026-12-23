@@ -52,6 +52,7 @@ Widget _conversation(
   auth: dependencies.auth,
   conversations: dependencies.conversations,
   outbox: dependencies.outbox,
+  images: dependencies.images,
   clock: dependencies.clock,
 );
 

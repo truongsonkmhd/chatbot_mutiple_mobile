@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:chatbot_mutiple_mobile/app/strings.dart';
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/models/message.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/conversation_drafts.dart';
@@ -242,6 +244,15 @@ void main() {
     expect(vm.send('a' * 20001), isFalse);
     expect(vm.send(' chào '), isTrue);
     expect(outbox.sent.single.text, 'chào');
+    final photo = OutgoingImage(
+      bytes: Uint8List(1),
+      filename: 'anh-1.png',
+      contentType: 'image/png',
+    );
+    expect(vm.send('', images: List.filled(4, photo)), isFalse);
+    expect(vm.send(' ', images: [photo]), isTrue);
+    expect(outbox.sent.last.text, '');
+    expect(outbox.sentImages.last, [photo]);
     repo.detail = testDetail();
     await poll();
     expect(vm.send('chào'), isFalse);

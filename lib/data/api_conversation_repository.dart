@@ -9,6 +9,7 @@ import '../models/outgoing_image.dart';
 import '../repositories/conversation_repository.dart';
 import 'api_client.dart';
 import 'json_mappers.dart';
+import 'reply_body.dart';
 
 final class ApiConversationRepository implements ConversationRepository {
   ApiConversationRepository(this._api) {
@@ -89,15 +90,18 @@ final class ApiConversationRepository implements ConversationRepository {
     required String text,
     List<OutgoingImage> images = const [],
   }) async => replyResultFromJson(
-    await _api.post(
+    await _api.postEncoded(
       _action(sessionId, 'messages'),
-      json: {'message': text, 'client_id': clientId, 'files': const []},
-      timeout: ApiClient.customerSendTimeout,
+      encode: () => encodeReply(text: text, clientId: clientId, images: images),
+      timeout: images.isEmpty
+          ? ApiClient.customerSendTimeout
+          : ApiClient.imageSendTimeout,
     ),
     resolveFile: _api.config.resolveFile,
   );
 
-  /// Không tự gửi lại lệnh. Khi không rõ kết quả thì đọc lại hội thoại và hỏi [achieved]. Không đạt thì ném lỗi gốc.
+  /// Không tự gửi lại lệnh. Khi không rõ kết quả thì đọc lại hội thoại và hỏi
+  /// [achieved]. Không đạt thì ném lỗi gốc.
   Future<ConversationDetail> _change(
     String sessionId,
     String action, {

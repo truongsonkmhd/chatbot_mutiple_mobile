@@ -8,9 +8,11 @@ import '../../core/clock.dart';
 import '../../core/failure.dart';
 import '../../models/conversation.dart';
 import '../../models/message.dart';
+import '../../models/outgoing_image.dart';
 import '../../models/outgoing_message.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/conversation_repository.dart';
+import '../../repositories/image_library.dart';
 import '../../repositories/outbox.dart';
 import '../common/failure_text.dart';
 import '../common/stale_strip.dart';
@@ -22,6 +24,8 @@ import 'message_attachments.dart';
 import 'message_bubble.dart';
 import 'thread_items.dart';
 
+enum _ImageSource { library, camera }
+
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen({
     super.key,
@@ -29,6 +33,7 @@ class ConversationScreen extends StatefulWidget {
     required this.auth,
     required this.conversations,
     required this.outbox,
+    required this.images,
     required this.clock,
   });
 
@@ -36,6 +41,7 @@ class ConversationScreen extends StatefulWidget {
   final AuthRepository auth;
   final ConversationRepository conversations;
   final Outbox outbox;
+  final ImageLibrary images;
   final Clock clock;
 
   @override
@@ -70,12 +76,19 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _follow = true;
   bool _confirming = false;
 
+  /// Ảnh sẽ đi cùng tin đang soạn.
+  late List<OutgoingImage> _images;
+
+  /// Từ lúc mở bảng chọn tới khi có ảnh: chỉ một lượt mỗi lúc.
+  bool _picking = false;
+
   @override
   void initState() {
     super.initState();
     _drafts = ConversationDrafts.of(widget.auth);
     _composer = TextEditingController(text: _drafts.read(widget.sessionId))
       ..addListener(_saveDraft);
+    _images = _drafts.readImages(widget.sessionId);
     _viewModel = ConversationViewModel(
       sessionId: widget.sessionId,
       auth: widget.auth,
@@ -181,36 +194,156 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _send() {
     final wasFollowing = _follow;
     _follow = true;
-    if (!_viewModel.send(_composer.text)) {
+    if (!_viewModel.send(_composer.text, images: _images)) {
       _follow = wasFollowing;
       return;
     }
     _composer.clear();
+    _setImages(const []);
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToEnd());
   }
 
-  void _compose(String text, OutgoingMessage? discard) {
-    final draft = _composer.text.trimRight();
-    final combined = draft.isEmpty ? text : '$draft\n$text';
-    _composer.value = TextEditingValue(
-      text: combined,
-      selection: TextSelection.collapsed(offset: combined.length),
-    );
+  void _compose(
+    String text, {
+    List<OutgoingImage> images = const [],
+    OutgoingMessage? discard,
+  }) {
+    if (text.isNotEmpty) {
+      final draft = _composer.text.trimRight();
+      final combined = draft.isEmpty ? text : '$draft\n$text';
+      _composer.value = TextEditingValue(
+        text: combined,
+        selection: TextSelection.collapsed(offset: combined.length),
+      );
+    }
+    final trimmed = _addToDraft(images);
     if (discard != null) _viewModel.discard(discard);
-    if (_viewModel.actions.reply) {
-      _composerFocus.requestFocus();
-    } else {
-      // Ô soạn đang ẩn: nói rõ chữ đã đi đâu.
-      _showMessage(AppStrings.movedToDraft);
+    final canReply = _viewModel.actions.reply;
+    if (canReply) _composerFocus.requestFocus();
+    _showMessages([
+      // Ô soạn đang ẩn: nói rõ tin đã đi đâu.
+      if (!canReply) AppStrings.movedToDraft,
+      if (trimmed) AppStrings.imagesTrimmed,
+    ]);
+  }
+
+  // Ảnh
+
+  void _setImages(List<OutgoingImage> images) {
+    setState(() => _images = images);
+    _drafts.writeImages(widget.sessionId, images);
+  }
+
+  /// Thêm sau ảnh đang chờ, giữ các ảnh đầu. true nếu có ảnh bị bỏ.
+  bool _addToDraft(List<OutgoingImage> images) {
+    if (images.isEmpty) return false;
+    final all = [
+      ..._images,
+      // "Soạn lại" bấm hai lần không nhân đôi ảnh.
+      for (final image in images)
+        if (!_images.contains(image)) image,
+    ];
+    _setImages(List.unmodifiable(all.take(OutgoingImage.maxPerMessage)));
+    return all.length > OutgoingImage.maxPerMessage;
+  }
+
+  Future<void> _addImages() async {
+    if (_picking || _images.length >= OutgoingImage.maxPerMessage) return;
+    _picking = true;
+    final epoch = widget.auth.epoch;
+    // Đã rời màn hoặc đổi phiên thì bỏ kết quả.
+    bool abandoned() => !mounted || widget.auth.epoch != epoch;
+    var camera = false;
+    try {
+      final choice = await _askImageSource();
+      if (choice == null || abandoned()) return;
+      camera = choice == _ImageSource.camera;
+      // Nháp có thể đã nhận ảnh hoặc đã gửi trong lúc hỏi.
+      final limit = OutgoingImage.maxPerMessage - _images.length;
+      if (limit <= 0) return;
+      final picked = await (camera
+          ? widget.images.capture()
+          : widget.images.pick(limit: limit));
+      if (abandoned()) return;
+      final trimmed = _addToDraft(picked.images);
+      _showMessages([
+        if (picked.rejected > 0) AppStrings.imagesRejected(picked.rejected),
+        if (trimmed) AppStrings.imagesTrimmed,
+        if (picked.images.isNotEmpty && !_viewModel.actions.reply)
+          AppStrings.movedToDraft,
+      ]);
+    } on ImagePickException catch (exception) {
+      if (abandoned()) return;
+      switch (exception.error) {
+        case ImagePickError.permissionDenied:
+          await _showImagePermission(camera: camera);
+        case ImagePickError.unavailable:
+          _showMessage(
+            camera
+                ? AppStrings.cameraUnavailable
+                : AppStrings.libraryUnavailable,
+          );
+      }
+    } finally {
+      _picking = false;
     }
   }
+
+  Future<_ImageSource?> _askImageSource() => showModalBottomSheet<_ImageSource>(
+    context: context,
+    showDragHandle: true,
+    builder: (context) => SafeArea(
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text(AppStrings.fromLibrary),
+              onTap: () => Navigator.of(context).pop(_ImageSource.library),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text(AppStrings.fromCamera),
+              onTap: () => Navigator.of(context).pop(_ImageSource.camera),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _showImagePermission({required bool camera}) => showDialog<void>(
+    context: context,
+    builder: (context) => AlertDialog(
+      scrollable: true,
+      title: Text(
+        camera
+            ? AppStrings.cameraPermissionTitle
+            : AppStrings.imagePermissionTitle,
+      ),
+      content: Text(
+        camera
+            ? AppStrings.cameraPermissionBody
+            : AppStrings.imagePermissionBody,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text(AppStrings.understood),
+        ),
+      ],
+    ),
+  );
 
   Future<void> _discard(OutgoingMessage message) async {
     if (_confirming) return;
     _confirming = true;
     final confirmed = await _ask(
       title: AppStrings.discardTitle,
-      body: AppStrings.discardBody,
+      body: message.images.isEmpty
+          ? AppStrings.discardBody
+          : AppStrings.discardBodyWithImages(message.images.length),
       button: AppStrings.discard,
     );
     _confirming = false;
@@ -228,6 +361,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
   );
 
   // Thao tác
+
+  void _showMessages(List<String> messages) {
+    if (messages.isNotEmpty) _showMessage(messages.join(' '));
+  }
 
   void _showMessage(String message) {
     if (!mounted) return;
@@ -520,6 +657,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
             enabled: _viewModel.running == null,
             maxHeight: height * (typingInShortSpace ? .75 : .5),
             onSend: _send,
+            images: _images,
+            onAddImage: () => unawaited(_addImages()),
+            onRemoveImage: (image) => _setImages(
+              List.unmodifiable(_images.where((other) => other != image)),
+            ),
           ),
       ],
     );

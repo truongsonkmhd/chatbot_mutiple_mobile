@@ -25,17 +25,18 @@ final class ApiTransport {
   final Clock clock;
 
   /// Trả phản hồi 2xx; mã khác thì ném lỗi. Quá [timeout] thì hủy kết nối.
-  /// Chỉ truyền một trong hai: [json] hoặc [form].
+  /// Chỉ truyền một trong ba: [json], [jsonBytes] (đã mã hóa) hoặc [form].
   Future<http.Response> send(
     String method,
     String path, {
     Map<String, String>? query,
     Map<String, String> headers = const {},
     Object? json,
+    Uint8List? jsonBytes,
     Map<String, String>? form,
     required Duration timeout,
   }) async {
-    assert(json == null || form == null);
+    assert([json, jsonBytes, form].nonNulls.length <= 1);
     final abort = Completer<void>();
     final request =
         http.AbortableRequest(
@@ -46,10 +47,10 @@ final class ApiTransport {
           ..followRedirects = false
           ..headers['Accept'] = 'application/json'
           ..headers.addAll(headers);
-    if (json != null) {
+    if (json != null || jsonBytes != null) {
       request
         ..headers['Content-Type'] = 'application/json'
-        ..bodyBytes = utf8.encode(jsonEncode(json));
+        ..bodyBytes = jsonBytes ?? utf8.encode(jsonEncode(json));
     } else if (form != null) {
       request.bodyFields = form;
     }
@@ -150,6 +151,9 @@ final class ApiClient {
   /// Cho thao tác gửi tới khách: gửi tin và đóng hội thoại.
   static const customerSendTimeout = Duration(seconds: 60);
 
+  /// Cho tin có ảnh.
+  static const imageSendTimeout = Duration(seconds: 180);
+
   final AppConfig config;
   final ApiAuthRepository _auth;
   final ApiTransport _transport;
@@ -198,16 +202,33 @@ final class ApiClient {
     read: ApiTransport.decode,
   );
 
+  /// Như [post] với thân JSON do [encode] tạo. Phiên đổi trong lúc mã hóa thì
+  /// không gửi.
+  Future<Object?> postEncoded(
+    String path, {
+    required Future<Uint8List> Function() encode,
+    required Duration timeout,
+  }) => _send(
+    'POST',
+    path,
+    encode: encode,
+    timeout: timeout,
+    read: ApiTransport.decode,
+  );
+
   Future<T> _send<T>(
     String method,
     String path, {
     Map<String, String>? query,
     Object? json,
+    Future<Uint8List> Function()? encode,
     Map<String, String>? form,
     required Duration timeout,
     required T Function(http.Response response) read,
   }) async {
     final epoch = _auth.epoch;
+    final jsonBytes = await encode?.call();
+    if (_auth.epoch != epoch) throw const SessionChangedFailure();
 
     Future<http.Response> attempt(String token) {
       // Không gửi thao tác của phiên cũ bằng token của phiên mới.
@@ -218,6 +239,7 @@ final class ApiClient {
         query: query,
         headers: {'Authorization': 'Bearer $token'},
         json: json,
+        jsonBytes: jsonBytes,
         form: form,
         timeout: timeout,
       );

@@ -1,3 +1,4 @@
+import '../../models/outgoing_image.dart';
 import '../../repositories/auth_repository.dart';
 
 /// Nháp theo hội thoại, chỉ trong bộ nhớ. Hết phiên thì giữ cho đúng người
@@ -16,6 +17,7 @@ class ConversationDrafts {
 
   final AuthRepository _auth;
   final Map<String, String> _texts = {};
+  final Map<String, List<OutgoingImage>> _images = {};
   String? _userId;
 
   String read(String sessionId) => _texts[sessionId] ?? '';
@@ -28,13 +30,29 @@ class ConversationDrafts {
     }
   }
 
+  List<OutgoingImage> readImages(String sessionId) =>
+      _images[sessionId] ?? const [];
+
+  void writeImages(String sessionId, List<OutgoingImage> images) {
+    if (images.isEmpty) {
+      _images.remove(sessionId);
+    } else {
+      _images[sessionId] = images;
+    }
+  }
+
+  void _clear() {
+    _texts.clear();
+    _images.clear();
+  }
+
   void _onAuthChanged() {
     switch (_auth.state) {
       case SignedIn(:final user):
-        if (user.id != _userId) _texts.clear();
+        if (user.id != _userId) _clear();
         _userId = user.id;
       case SignedOut(:final reason) when reason != SignedOutReason.expired:
-        _texts.clear();
+        _clear();
       default:
     }
   }
