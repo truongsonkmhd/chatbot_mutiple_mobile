@@ -142,6 +142,8 @@ DateTime? _parseTime(Object? value) {
   );
 }
 
+DateTime? optionalTime(JsonMap json, String key) => _parseTime(json[key]);
+
 DateTime _requiredTime(JsonMap json, String key) =>
     _parseTime(json[key]) ?? (throw const UnexpectedResponseFailure());
 

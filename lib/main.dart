@@ -9,9 +9,12 @@ import 'data/api_auth_repository.dart';
 import 'data/api_client.dart';
 import 'data/api_conversation_repository.dart';
 import 'data/api_inbox_repository.dart';
+import 'data/api_zalo_repository.dart';
 import 'data/device_image_library.dart';
 import 'data/memory_outbox.dart';
+import 'data/memory_zalo_outbox.dart';
 import 'data/secure_session_store.dart';
+import 'repositories/zalo_repository.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +38,7 @@ AppDependencies _createDependencies(AppConfig config) {
   );
   final api = ApiClient(config: config, client: client, auth: auth);
   final conversations = ApiConversationRepository(api);
+  final zalo = ApiZaloRepository(api);
   return AppDependencies(
     auth: auth,
     inbox: ApiInboxRepository(api),
@@ -45,5 +49,9 @@ AppDependencies _createDependencies(AppConfig config) {
       clock: clock,
     ),
     images: const DeviceImageLibrary(),
+    zalo: ZaloChannel(
+      repository: zalo,
+      outbox: MemoryZaloOutbox(repository: zalo, auth: auth, clock: clock),
+    ),
   );
 }

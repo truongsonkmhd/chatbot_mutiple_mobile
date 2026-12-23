@@ -288,7 +288,7 @@ void main() {
       {},
       {'Tiếp nhận', 'Đóng', release},
     ),
-    'zalo cá nhân': (
+    'zalo cá nhân, kênh tắt': (
       {...mine, 'channel': 'zalo_personal'},
       {},
       {},
@@ -328,8 +328,8 @@ void main() {
           find.widgetWithText(PopupMenuItem<VoidCallback>, release),
           expected.contains('m:$release') ? findsOneWidget : findsNothing,
         );
-        if (key == 'zalo cá nhân') {
-          expect(find.textContaining('Zalo cá nhân: app chỉ xem'), findsOne);
+        if (key.startsWith('zalo') && role != 'chỉ xem') {
+          expect(find.textContaining('nên ở đây chỉ xem được.'), findsOne);
         } else if (role == 'chỉ xem') {
           expect(
             find.textContaining('chỉ xem được cuộc trò chuyện này.'),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../app/zalo_strings.dart';
 import '../../core/clock.dart';
 import '../../core/failure.dart';
 import '../../models/conversation.dart';
@@ -11,10 +12,12 @@ import '../../models/message.dart';
 import '../../models/outgoing_image.dart';
 import '../../models/outgoing_message.dart';
 import '../../models/user.dart';
+import '../../models/zalo.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/conversation_repository.dart';
 import '../../repositories/image_library.dart';
 import '../../repositories/outbox.dart';
+import '../../repositories/zalo_repository.dart';
 import '../common/failure_text.dart';
 import '../common/stale_strip.dart';
 import 'composer.dart';
@@ -27,6 +30,8 @@ import 'note_sheet.dart';
 import 'teammate_sheet.dart';
 import 'thread_items.dart';
 import 'thread_notice.dart';
+import 'zalo_composer.dart';
+import 'zalo_thread_items.dart';
 
 enum _ImageSource { library, camera }
 
@@ -39,6 +44,7 @@ class ConversationScreen extends StatefulWidget {
     required this.outbox,
     required this.images,
     required this.clock,
+    this.zalo,
   });
 
   final String sessionId;
@@ -47,6 +53,9 @@ class ConversationScreen extends StatefulWidget {
   final Outbox outbox;
   final ImageLibrary images;
   final Clock clock;
+
+  /// null thì Zalo cá nhân chỉ xem.
+  final ZaloChannel? zalo;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
@@ -107,6 +116,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       outbox: widget.outbox,
       clock: widget.clock,
       onNotice: _showMessage,
+      zalo: widget.zalo,
     )..addListener(_onChanged);
     _viewModel.start();
     _lifecycle = AppLifecycleListener(
@@ -135,6 +145,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
       return;
     }
     _items = buildThreadItems(_viewModel.entries, detail);
+    if (_viewModel.zalo case final zalo?) {
+      _items = addZaloItems(
+        _items,
+        zalo,
+        agent: detail.agentLabel,
+        now: () => _viewModel.now,
+        actions: _zaloActions,
+      );
+    }
     _history ??= {
       for (final item in _items)
         if (item
@@ -208,7 +227,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
     if (_processingImages) return;
     final wasFollowing = _follow;
     _follow = true;
-    if (!_viewModel.send(_composer.text, images: _images)) {
+    final sent = _viewModel.zalo != null
+        ? _viewModel.sendZalo(_composer.text)
+        : _viewModel.send(_composer.text, images: _images);
+    if (!sent) {
       _follow = wasFollowing;
       return;
     }
@@ -241,6 +263,97 @@ class _ConversationScreenState extends State<ConversationScreen> {
       if (imagesGone) AppStrings.imagesGone,
       if (trimmed) AppStrings.imagesTrimmed,
     ]);
+  }
+
+  // Zalo cá nhân
+
+  ZaloThreadActions _zaloActions() {
+    final zalo = _viewModel.zalo;
+    final canReply = _viewModel.actions.reply;
+    final canSend = zalo?.canSend ?? false;
+    final canHandleDrafts = _viewModel.canHandleDrafts;
+    return (
+      busy: _viewModel.running != null,
+      onCompose: canReply ? _composeZalo : null,
+      onResend: canReply && canSend ? zalo!.resend : null,
+      onDiscard: (message) => unawaited(_discardZalo(message)),
+      onApprove: canHandleDrafts && canSend
+          ? (draft) => unawaited(_approve(draft))
+          : null,
+      onDiscardDraft: canHandleDrafts
+          ? (draft) => unawaited(_onDraft(zalo!.discardDraft(draft)))
+          : null,
+    );
+  }
+
+  void _composeZalo(String text, {ZaloOutgoing? discard}) {
+    // Thẻ còn lại sau khi soạn: bấm hai lần không nhân đôi chữ.
+    final draft = _composer.text.trimRight();
+    final already =
+        discard == null && (draft == text || draft.endsWith('\n$text'));
+    _compose(already ? '' : text);
+    if (discard != null) _viewModel.zalo?.discard(discard);
+  }
+
+  Future<void> _discardZalo(ZaloOutgoing message) async {
+    if (_confirming) return;
+    _confirming = true;
+    final confirmed = await _ask(
+      title: AppStrings.discardTitle,
+      body: AppStrings.discardBody,
+      button: AppStrings.discard,
+    );
+    _confirming = false;
+    if (confirmed && mounted) _viewModel.zalo?.discard(message);
+  }
+
+  /// Luôn hỏi lại, kèm nguyên văn sẽ gửi.
+  Future<void> _approve(ZaloDraft draft) async {
+    final zalo = _viewModel.zalo;
+    final detail = _viewModel.detail;
+    if (_confirming || zalo == null || detail == null) return;
+    _confirming = true;
+    final confirmed = await _ask(
+      title: ZaloStrings.approveTitle(detail.customerLabel),
+      body: draft.text,
+      button: ZaloStrings.approve,
+    );
+    _confirming = false;
+    if (!confirmed || !mounted) return;
+    // Có người vừa tiếp nhận hoặc đóng trong lúc hỏi.
+    if (!_viewModel.canHandleDrafts || _viewModel.running != null) {
+      _showMessage(ZaloStrings.draftGone);
+      return;
+    }
+    await _onDraft(zalo.approve(draft));
+  }
+
+  Future<void> _onDraft(Future<String?> result) async {
+    // Người dùng có thể rời màn trước khi có kết quả.
+    final messenger = ScaffoldMessenger.of(context);
+    final message = await result;
+    if (message == null) return;
+    if (mounted) {
+      _showMessage(message);
+    } else if (messenger.mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
+  }
+
+  /// Thôi giữ khi server còn tin chờ thì tin có thể bị huỷ: hỏi trước.
+  Future<bool> _leaveWaiting(ThreadAction action) async {
+    final count = _viewModel.zalo?.waitingCount ?? 0;
+    final leaves =
+        action == ThreadAction.close ||
+        action == ThreadAction.release ||
+        action == ThreadAction.assign;
+    return !leaves ||
+        count == 0 ||
+        await _ask(
+          title: ZaloStrings.waitingTitle,
+          body: ZaloStrings.waitingBody(count),
+          button: ZaloStrings.goOn,
+        );
   }
 
   // Ghi chú nội bộ
@@ -461,7 +574,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
       return;
     }
     _confirming = true;
-    final confirmed = await _confirm(action, detail);
+    final confirmed =
+        await _leaveWaiting(action) &&
+        mounted &&
+        await _confirm(action, detail);
     _confirming = false;
     if (confirmed && mounted) await _perform(action);
   }
@@ -474,7 +590,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     }
     _confirming = true;
     final epoch = widget.auth.epoch;
-    final to = await _askAssignee();
+    final to = await _leaveWaiting(ThreadAction.assign) && mounted
+        ? await _askAssignee()
+        : null;
     _confirming = false;
     if (to == null || !mounted || widget.auth.epoch != epoch) return;
     await _perform(ThreadAction.assign, assignee: to);
@@ -544,10 +662,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ),
       ThreadAction.close => (
         AppStrings.closeTitle,
-        AppStrings.closeBody(
-          detail.customerLabel,
-          asksForRating: detail.channel == 'web',
-        ),
+        detail.isReadOnlyChannel
+            ? ZaloStrings.closeBody
+            : AppStrings.closeBody(
+                detail.customerLabel,
+                asksForRating: detail.channel == 'web',
+              ),
         AppStrings.closeConversation,
       ),
       ThreadAction.release ||
@@ -798,10 +918,20 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 running: _viewModel.running,
                 now: _viewModel.now,
                 onAction: (action) => unawaited(_run(action)),
+                channelNote: _viewModel.channelNote,
               ),
             ),
           ),
-        if (canReply)
+        if (_viewModel.zalo case final zalo? when canReply)
+          ZaloComposer(
+            controller: _composer,
+            focusNode: _composerFocus,
+            enabled: _viewModel.running == null,
+            lockReason: zalo.lockReason,
+            maxHeight: height * (typingInShortSpace ? .75 : .5),
+            onSend: _send,
+          )
+        else if (canReply)
           Composer(
             controller: _composer,
             focusNode: _composerFocus,

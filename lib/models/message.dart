@@ -101,6 +101,12 @@ final class Message {
   String? get undeliveredReason => _advice('reason');
   String? get undeliveredFix => _advice('fix');
 
+  /// Lệnh gửi Zalo đã thành tin này.
+  String? get zaloCommandId => switch (attributes['zalo_command_id']) {
+    final String id when id.isNotEmpty => id,
+    _ => null,
+  };
+
   bool get isFromPhone => attributes['source'] == 'phone';
 
   /// Ảnh hoặc tin thoại Zalo mà server không giữ nội dung.

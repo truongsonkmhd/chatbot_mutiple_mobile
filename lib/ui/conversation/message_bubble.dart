@@ -73,6 +73,7 @@ class ThreadItemView extends StatelessWidget {
         reason: reason,
         description: description,
       ),
+      WidgetItem(:final builder) => builder(context),
       EntryItem(:final entry, :final day) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.md,

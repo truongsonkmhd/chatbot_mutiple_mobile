@@ -1,3 +1,5 @@
+import 'package:flutter/widgets.dart' show WidgetBuilder;
+
 import '../../models/conversation.dart';
 import '../../models/message.dart';
 import '../../models/outgoing_message.dart';
@@ -6,6 +8,12 @@ import '../../models/outgoing_message.dart';
 sealed class ThreadItem {
   const ThreadItem(this.key);
   final String key;
+
+  /// null khi không đứng theo giờ.
+  DateTime? get time => null;
+
+  /// Lệnh gửi Zalo và tin nó trở thành dùng chung một khoá.
+  static String zaloKey(String commandId) => 'z$commandId';
 }
 
 final class EntryItem extends ThreadItem {
@@ -14,6 +22,18 @@ final class EntryItem extends ThreadItem {
 
   /// Khác null khi mở đầu một ngày mới.
   final DateTime? day;
+
+  @override
+  DateTime get time => _timeOf(entry);
+}
+
+/// Mục tự vẽ, không phải tin trong hội thoại.
+final class WidgetItem extends ThreadItem {
+  const WidgetItem(super.key, this.builder, {this.time});
+  final WidgetBuilder builder;
+
+  @override
+  final DateTime? time;
 }
 
 /// Thẻ tóm tắt chuyển giao.
@@ -78,6 +98,9 @@ DateTime _timeOf(ThreadEntry entry) => switch (entry) {
 };
 
 String _keyOf(ThreadEntry entry, int index) => switch (entry) {
+  ServerEntry(message: Message(:final zaloCommandId?)) => ThreadItem.zaloKey(
+    zaloCommandId,
+  ),
   ServerEntry(message: Message(:final clientId?)) => 'c$clientId',
   ServerEntry(message: Message(:final id?)) => 'm$id',
   ServerEntry() => 'i$index',

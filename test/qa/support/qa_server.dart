@@ -13,9 +13,12 @@ import 'package:chatbot_mutiple_mobile/data/api_auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_client.dart';
 import 'package:chatbot_mutiple_mobile/data/api_conversation_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_inbox_repository.dart';
+import 'package:chatbot_mutiple_mobile/data/api_zalo_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_outbox.dart';
+import 'package:chatbot_mutiple_mobile/data/memory_zalo_outbox.dart';
 import 'package:chatbot_mutiple_mobile/data/secure_session_store.dart';
 import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
+import 'package:chatbot_mutiple_mobile/repositories/zalo_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -128,8 +131,11 @@ final class QaServer {
     qaRecent => _recent(request),
     qaCounts => _counts(request),
     qaTeammates => _teammates(request),
-    final path => _conversation(request, path),
+    final path => zalo?.call(request) ?? _conversation(request, path),
   };
+
+  /// Phần Zalo cá nhân, xem `QaZalo`; null thì kênh tắt.
+  http.Response? Function(http.Request request)? zalo;
 
   /// Đồng nghiệp ngoài [an] và [binh]; không đăng nhập được.
   final List<QaAccount> colleagues = [];
@@ -587,6 +593,7 @@ final class QaApp {
     );
     final api = ApiClient(config: config, client: client, auth: auth);
     final conversations = ApiConversationRepository(api);
+    final zalo = ApiZaloRepository(api);
     dependencies = AppDependencies(
       images: library ?? images,
       auth: auth,
@@ -598,6 +605,10 @@ final class QaApp {
         clock: clock,
       ),
       clock: clock,
+      zalo: ZaloChannel(
+        repository: zalo,
+        outbox: MemoryZaloOutbox(repository: zalo, auth: auth, clock: clock),
+      ),
     );
     final key = ValueKey(_launches++);
     await tester.pumpWidget(

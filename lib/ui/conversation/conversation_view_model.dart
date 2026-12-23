@@ -14,7 +14,9 @@ import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/conversation_repository.dart';
 import '../../repositories/outbox.dart';
+import '../../repositories/zalo_repository.dart';
 import '../common/failure_text.dart';
+import 'zalo_thread_controller.dart';
 
 enum ThreadAction { takeOver, release, close, reopen, assign }
 
@@ -35,6 +37,7 @@ class ConversationViewModel extends ChangeNotifier {
     required this._outbox,
     required this._clock,
     this.onNotice,
+    ZaloChannel? zalo,
   }) {
     _poller = Poller(
       interval: pollInterval,
@@ -46,6 +49,16 @@ class ConversationViewModel extends ChangeNotifier {
     _outgoing = _outbox.messagesFor(sessionId);
     _outbox.addListener(_onOutboxChanged);
     _auth.addListener(_notify);
+    if (zalo != null) {
+      _zalo = ZaloThreadController(
+        sessionId: sessionId,
+        channel: zalo,
+        auth: _auth,
+        clock: _clock,
+        pollInterval: pollInterval,
+        onSendTrouble: reload,
+      )..addListener(_notify);
+    }
   }
 
   static const pollInterval = Duration(seconds: 5);
@@ -60,6 +73,10 @@ class ConversationViewModel extends ChangeNotifier {
   final Outbox _outbox;
   final Clock _clock;
   late final Poller<ConversationDetail> _poller;
+  ZaloThreadController? _zalo;
+
+  /// Mốc của lượt tải đang chạy, xem [ZaloThreadController.mark].
+  int _zaloMark = 0;
   bool _disposed = false;
   bool _visible = true;
 
@@ -103,6 +120,37 @@ class ConversationViewModel extends ChangeNotifier {
       ? _unsureAssignee
       : null;
 
+  /// Khác null khi đây là hội thoại Zalo cá nhân và app có phần gửi Zalo.
+  ZaloThreadController? get zalo =>
+      (_detail?.isReadOnlyChannel ?? false) ? _zalo : null;
+
+  /// Duyệt hoặc bỏ nháp được khi chưa ai giữ hoặc mình đang giữ.
+  bool get canHandleDrafts {
+    final detail = _detail;
+    final user = this.user;
+    return detail != null &&
+        user != null &&
+        user.canManageChats &&
+        detail.status != ConversationStatus.closed &&
+        (detail.userId == null || detail.userId == user.id);
+  }
+
+  /// Lời nhắc riêng của kênh trên banner.
+  String? get channelNote {
+    final detail = _detail;
+    final user = this.user;
+    if (detail == null || user == null || !detail.isReadOnlyChannel) {
+      return null;
+    }
+    final zalo = _zalo;
+    if (zalo == null) return AppStrings.bannerZaloPersonal;
+    return zalo.note(
+      holding: actions.reply,
+      aiAnswers: detail.handlerFor(user.id, now) == ConversationHandler.ai,
+      agent: detail.agentLabel,
+    );
+  }
+
   /// Thao tác đang chờ server; khác null thì mọi nút đều khoá.
   ThreadAction? get running => _running;
 
@@ -112,7 +160,12 @@ class ConversationViewModel extends ChangeNotifier {
   };
 
   ConversationActions get actions => switch ((_detail, user)) {
-    (final detail?, final user?) => ConversationActions.of(detail, user, now),
+    (final detail?, final user?) => ConversationActions.of(
+      detail,
+      user,
+      now,
+      zaloReady: zalo?.available ?? false,
+    ),
     _ => const ConversationActions(
       takeOver: false,
       reply: false,
@@ -158,7 +211,8 @@ class ConversationViewModel extends ChangeNotifier {
           message.status == OutgoingStatus.sending ||
           message.status == OutgoingStatus.notSent,
     );
-    return unsent.isEmpty ? null : AppStrings.errorUnsent(unsent.length);
+    final count = unsent.length + (zalo?.unsentCount ?? 0);
+    return count == 0 ? null : AppStrings.errorUnsent(count);
   }
 
   void start() => _syncPolling();
@@ -180,6 +234,7 @@ class ConversationViewModel extends ChangeNotifier {
     if (_disposed) return;
     _poller.stop();
     _due = true;
+    _zalo?.reload();
     _syncPolling();
   }
 
@@ -207,6 +262,8 @@ class ConversationViewModel extends ChangeNotifier {
     if (_disposed ||
         _running != null ||
         !actions.reply ||
+        // Zalo cá nhân đi đường riêng, xem [sendZalo].
+        _detail!.isReadOnlyChannel ||
         (trimmed.isEmpty && images.isEmpty) ||
         images.length > OutgoingImage.maxPerMessage ||
         trimmed.runes.length > AppStrings.messageMaxLength) {
@@ -215,6 +272,13 @@ class ConversationViewModel extends ChangeNotifier {
     _outbox.send(sessionId, trimmed, images: images);
     return true;
   }
+
+  /// true nếu tin Zalo cá nhân đã vào hàng gửi.
+  bool sendZalo(String text) =>
+      !_disposed &&
+      _running == null &&
+      actions.reply &&
+      (zalo?.send(text) ?? false);
 
   void resend(OutgoingMessage message) {
     if (_running == null) _outbox.retry(message.clientId);
@@ -302,6 +366,7 @@ class ConversationViewModel extends ChangeNotifier {
     } finally {
       // Tải lại lúc này chỉ ra 404, vì hội thoại đã thuộc người khác.
       if (!handedOver) _running = null;
+      _zalo?.reload();
       _syncPolling();
       _notify();
     }
@@ -440,10 +505,20 @@ class ConversationViewModel extends ChangeNotifier {
     } else {
       _poller.stop();
     }
+    _syncZalo();
+  }
+
+  void _syncZalo() {
+    if (zalo case final zalo?) {
+      zalo.setActive(_visible && _running == null);
+    } else {
+      _zalo?.setActive(false);
+    }
   }
 
   Future<ConversationDetail> _load() {
     _due = true;
+    _zaloMark = _zalo?.mark ?? 0;
     return _conversations.fetch(sessionId);
   }
 
@@ -491,6 +566,10 @@ class ConversationViewModel extends ChangeNotifier {
       }
     }
     _outbox.reconcile(sessionId, data.messages);
+    if (zalo case final zalo?) {
+      zalo.onDetail(data, mark: _zaloMark);
+      _syncZalo();
+    }
   }
 
   void _onError(Object error) {
@@ -512,6 +591,7 @@ class ConversationViewModel extends ChangeNotifier {
       _detail = null;
       _fingerprint = null;
       _images.clear();
+      _syncZalo();
     }
     if (changed) _notify();
   }
@@ -595,6 +675,7 @@ class ConversationViewModel extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _poller.dispose();
+    _zalo?.dispose();
     _outbox.removeListener(_onOutboxChanged);
     _auth.removeListener(_notify);
     super.dispose();

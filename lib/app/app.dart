@@ -40,7 +40,7 @@ Widget _inbox(
   inbox: dependencies.inbox,
   clock: dependencies.clock,
   onOpen: onOpen,
-  unsentCount: () => dependencies.outbox.unsentCount,
+  unsentCount: () => dependencies.unsentCount,
 );
 
 Widget _conversation(
@@ -53,6 +53,7 @@ Widget _conversation(
   conversations: dependencies.conversations,
   outbox: dependencies.outbox,
   images: dependencies.images,
+  zalo: dependencies.zalo,
   clock: dependencies.clock,
 );
 
@@ -118,7 +119,7 @@ class _ChatBotMultiAppState extends State<ChatBotMultiApp> {
       ),
       SignedIn(:final user) when !user.canViewChats => NoAccessScreen(
         auth: _auth,
-        unsentCount: () => widget.dependencies.outbox.unsentCount,
+        unsentCount: () => widget.dependencies.unsentCount,
       ),
       SignedIn(:final user) => _InboxHost(
         dependencies: widget.dependencies,
