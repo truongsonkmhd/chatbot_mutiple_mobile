@@ -48,6 +48,9 @@ final class TestFile extends Fake implements XFile {
 final class TestPicker extends Fake implements ImagePicker {
   List<XFile> files = [];
   Object? error;
+
+  /// Việc trình chọn ảnh làm trên máy trước khi trả kết quả hoặc lỗi.
+  void Function()? sideEffect;
   final List<Map<String, Object?>> calls = [];
 
   @override
@@ -64,6 +67,7 @@ final class TestPicker extends Fake implements ImagePicker {
       'limit': limit,
       'metadata': requestFullMetadata,
     });
+    sideEffect?.call();
     if (error case final error?) throw error;
     return files;
   }
@@ -83,6 +87,7 @@ final class TestPicker extends Fake implements ImagePicker {
       'quality': imageQuality,
       'metadata': requestFullMetadata,
     });
+    sideEffect?.call();
     if (error case final error?) throw error;
     return files.firstOrNull;
   }
@@ -331,6 +336,124 @@ void main() {
       await pick([files.last], 'files/tam');
       for (final file in files) {
         expect(File(file.path).existsSync(), isTrue, reason: file.path);
+      }
+    });
+
+    const oldId = '0a1b2c3d-0000-4000-8000-00000000000a';
+    const newId = '0a1b2c3d-0000-4000-8000-00000000000b';
+    bool exists(String path) =>
+        FileSystemEntity.typeSync('${app.path}/$path', followLinks: false) !=
+        FileSystemEntityType.notFound;
+    void write(String path) => File('${app.path}/$path')
+      ..createSync(recursive: true)
+      ..writeAsBytesSync(jpeg);
+
+    test('Android: xóa bản gốc mới chép, cả khi lỗi hoặc máy ảnh', () async {
+      write('cache/$oldId/cu.jpg');
+      picker.sideEffect = () {
+        write('cache/$newId/goc.jpg');
+        write('cache/con-moi/x.jpg');
+        write('cache/${newId}0/x.jpg');
+        write('files/$newId/x.jpg');
+      };
+      void check() {
+        expect(exists('cache/$newId'), isFalse);
+        for (final path in [
+          'cache/$oldId/cu.jpg',
+          'cache/con-moi/x.jpg',
+          'cache/${newId}0/x.jpg',
+          'files/$newId/x.jpg',
+        ]) {
+          expect(exists(path), isTrue, reason: path);
+        }
+      }
+
+      await pick([TestFile(jpeg)], 'code_cache');
+      check();
+      for (final code in ['invalid_image', 'x']) {
+        picker.error = PlatformException(code: code);
+        await expectLater(
+          pick([], 'code_cache'),
+          throwsA(isA<ImagePickException>()),
+        );
+        check();
+      }
+      picker.error = null;
+      await IOOverrides.runZoned(
+        library.capture,
+        getSystemTempDirectory: () => Directory('${app.path}/code_cache'),
+      );
+      check();
+    });
+
+    test('Android: ảnh nằm ngay trong thư mục đó vẫn đọc được', () async {
+      final path = '${app.path}/cache/$newId/goc.jpg';
+      picker.sideEffect = () => write('cache/$newId/goc.jpg');
+      picker.files = [XFile(path)];
+      final picked = await IOOverrides.runZoned(
+        () => library.pick(limit: 1),
+        getSystemTempDirectory: () => Directory('${app.path}/code_cache'),
+      );
+      expect(picked.images.single.bytes, jpeg);
+      expect(exists('cache/$newId'), isFalse);
+    });
+
+    test('lượt chọn khác đang chạy: không đụng tệp của lượt đó', () async {
+      picker
+        ..sideEffect = (() => write('cache/$newId/goc.jpg'))
+        ..error = PlatformException(code: 'already_active');
+      await expectLater(
+        pick([], 'code_cache'),
+        throwsA(isA<ImagePickException>()),
+      );
+      expect(exists('cache/$newId/goc.jpg'), isTrue);
+    });
+
+    test('liên kết tên UUID: không đi theo', () async {
+      File('${outside.path}/goc.jpg').writeAsBytesSync(jpeg);
+      void link(String path) {
+        final from = '${app.path}/$path';
+        if (!Platform.isWindows) return Link(from).createSync(outside.path);
+        // Junction: không cần quyền quản trị như liên kết thường.
+        Process.runSync('cmd', [
+          ...['/c', 'mklink', '/J'],
+          for (final path in [from, outside.path]) path.replaceAll('/', r'\'),
+        ]);
+      }
+
+      picker.sideEffect = () {
+        link('cache/$oldId');
+        write('cache/$newId/x.jpg');
+        link('cache/$newId/trong');
+      };
+      await pick([], 'code_cache');
+      expect(Link('${app.path}/cache/$oldId').existsSync(), isTrue);
+      expect(exists('cache/$newId'), isFalse);
+      expect(File('${outside.path}/goc.jpg').existsSync(), isTrue);
+    });
+
+    test('iOS: lượt chọn hỏng thì xóa đúng tệp mới của trình chọn', () async {
+      const serial = '1234-000001A2B3C4D5E6';
+      write('tmp/image_picker_${oldId.toUpperCase()}-$serial.jpg');
+      final others = [
+        'tmp/image_picker_${oldId.toUpperCase()}-$serial.jpg',
+        'tmp/image_picker_khac.jpg',
+        'tmp/$newId/x.jpg',
+        'tmp/khac.jpg',
+      ];
+      picker
+        ..sideEffect = () {
+          others.skip(1).forEach(write);
+          write('tmp/image_picker_${newId.toUpperCase()}-$serial.jpg');
+        }
+        ..error = PlatformException(code: 'invalid_image');
+      await expectLater(pick([], 'tmp'), throwsA(isA<ImagePickException>()));
+      expect(
+        exists('tmp/image_picker_${newId.toUpperCase()}-$serial.jpg'),
+        isFalse,
+      );
+      for (final path in others) {
+        expect(exists(path), isTrue, reason: path);
       }
     });
 

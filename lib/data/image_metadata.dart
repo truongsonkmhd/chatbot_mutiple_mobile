@@ -90,8 +90,10 @@ Uint8List? _stripGif(Uint8List gif) {
         if (position + 10 > gif.length) return null;
         position += 11 + _gifColors(gif[position + 9]);
       case 0x21: // Phần mở rộng
-        if (position + 14 > gif.length) return null;
-        needed = switch (gif[position + 1]) {
+        if (position + 2 > gif.length) return null;
+        final label = gif[position + 1];
+        if (label == 0xff && position + 14 > gif.length) return null;
+        needed = switch (label) {
           0xfe => false,
           // Của ứng dụng: chỉ giữ số lần lặp.
           0xff => const {

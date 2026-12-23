@@ -580,6 +580,99 @@ void main() {
         expect(outbox.imagesOf(lost).single, same(photo));
       });
 
+      /// Gửi một tin có ảnh rồi server trả tin đó về, chưa báo lỗi, trong lúc
+      /// lệnh gửi còn treo.
+      Future<String> savedEarly() async {
+        outbox.send(sessionId, 'x', images: [photo]);
+        await pumpEventQueue();
+        final id = messages().single.clientId;
+        outbox.reconcile(sessionId, [stored(id)]);
+        expect(messages(), isEmpty);
+        expect(outbox.unsentCount, 0);
+        return id;
+      }
+
+      test('gỡ lúc đang gửi, rồi kênh từ chối: còn ảnh', () async {
+        final id = await savedEarly();
+        await succeed(0, error: 'Kênh từ chối');
+        expect(messages(), isEmpty);
+        expect(outbox.imagesOf(id).single, same(photo));
+      });
+
+      test('gỡ lúc đang gửi, rồi gửi tốt: bỏ ảnh', () async {
+        final id = await savedEarly();
+        await succeed(0);
+        expect(outbox.imagesOf(id), isEmpty);
+      });
+
+      test(
+        'gỡ lúc đang gửi, mất phản hồi, poll sau báo lỗi: còn ảnh',
+        () async {
+          final id = await savedEarly();
+          await fail(0, const TimeoutFailure());
+          outbox.reconcile(sessionId, [stored(id)]);
+          outbox.reconcile(sessionId, [stored(id, attributes: refused)]);
+          expect(outbox.imagesOf(id).single, same(photo));
+        },
+      );
+
+      test('poll đã báo lỗi thì phản hồi tốt về muộn không xóa ảnh', () async {
+        final id = await savedEarly();
+        outbox.reconcile(sessionId, [stored(id, attributes: refused)]);
+        await succeed(0);
+        expect(outbox.imagesOf(id).single, same(photo));
+      });
+
+      test('chưa rõ kết quả mới gỡ: tạm giữ ảnh', () async {
+        outbox.send(sessionId, 'x', images: [photo]);
+        await pumpEventQueue();
+        final id = messages().single.clientId;
+        await fail(0, const NetworkFailure());
+        outbox.reconcile(sessionId, [stored(id)]);
+        expect(messages(), isEmpty);
+        outbox.reconcile(sessionId, [stored(id, attributes: refused)]);
+        expect(outbox.imagesOf(id).single, same(photo));
+      });
+
+      test('đang tạm giữ mà bỏ tin hoặc đăng xuất: xóa', () async {
+        final first = await savedEarly();
+        outbox.discard(first);
+        await succeed(0, error: 'Kênh từ chối');
+        expect(outbox.imagesOf(first), isEmpty);
+
+        final second = await savedEarly();
+        auth.emit(const SignedOut(), newEpoch: true);
+        auth.emit(SignedIn(testUser()), newEpoch: true);
+        await succeed(1, error: 'Kênh từ chối');
+        expect(outbox.imagesOf(second), isEmpty);
+      });
+
+      test('hết phiên khi đang tạm giữ: người đó vào lại vẫn còn', () async {
+        final id = await savedEarly();
+        auth.emit(expired, newEpoch: true);
+        expect(outbox.imagesOf(id), isEmpty);
+        auth.emit(SignedIn(testUser()), newEpoch: true);
+        await succeed(0);
+        expect(outbox.imagesOf(id).single, same(photo));
+      });
+
+      test('chỉ giữ ảnh của 10 tin gần nhất, tính cả tạm giữ', () async {
+        final ids = <String>[];
+        for (var i = 0; i < 12; i++) {
+          outbox.send(sessionId, '$i', images: [photo]);
+          await pumpEventQueue();
+          final id = messages().single.clientId;
+          ids.add(id);
+          if (i.isEven) await succeed(i, error: 'Kênh từ chối');
+          if (i.isOdd) await fail(i);
+          outbox.reconcile(sessionId, [stored(id)]);
+        }
+        expect(
+          [for (final id in ids) outbox.imagesOf(id).length],
+          [0, 0, ...List.filled(10, 1)],
+        );
+      });
+
       test('tin đã tới khách thì không giữ', () async {
         outbox.send(sessionId, 'x', images: [photo]);
         await pumpEventQueue();

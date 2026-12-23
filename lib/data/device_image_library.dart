@@ -20,7 +20,8 @@ final class DeviceImageLibrary implements ImageLibrary {
   @override
   Future<PickedImages> pick({required int limit}) async {
     if (limit < 1) return const PickedImages([]);
-    final files = await _guard(
+    return _pick(
+      limit,
       (picker) => picker.pickMultiImage(
         maxWidth: _maxSide,
         maxHeight: _maxSide,
@@ -29,39 +30,51 @@ final class DeviceImageLibrary implements ImageLibrary {
         requestFullMetadata: false,
       ),
     );
-    return _read(files, limit);
   }
 
   @override
-  Future<PickedImages> capture() async {
-    final file = await _guard(
-      (picker) => picker.pickImage(
-        source: ImageSource.camera,
-        maxWidth: _maxSide,
-        maxHeight: _maxSide,
-        imageQuality: _quality,
-        requestFullMetadata: false,
-      ),
+  Future<PickedImages> capture() => _pick(1, (picker) async {
+    final file = await picker.pickImage(
+      source: ImageSource.camera,
+      maxWidth: _maxSide,
+      maxHeight: _maxSide,
+      imageQuality: _quality,
+      requestFullMetadata: false,
     );
-    return _read([?file], 1);
-  }
+    return [?file];
+  });
 
-  Future<T> _guard<T>(Future<T> Function(ImagePicker picker) action) async {
+  Future<PickedImages> _pick(
+    int limit,
+    Future<List<XFile>> Function(ImagePicker picker) action,
+  ) async {
+    final before = listPickerCopies();
+    var othersPicking = false;
     try {
-      return await action(_picker ?? ImagePicker());
-    } on PlatformException catch (error) {
-      throw ImagePickException(switch (error.code) {
-        'invalid_image' => ImagePickError.unreadable,
-        final code
-            when code.endsWith('_access_denied') ||
-                code.endsWith('_access_restricted') =>
-          ImagePickError.permissionDenied,
-        _ => ImagePickError.unavailable,
-      });
-    } catch (_) {
-      throw const ImagePickException(ImagePickError.unavailable);
+      final List<XFile> files;
+      try {
+        files = await action(_picker ?? ImagePicker());
+      } on PlatformException catch (error) {
+        othersPicking = error.code == 'already_active';
+        throw ImagePickException(_meaningOf(error.code));
+      } catch (_) {
+        throw const ImagePickException(ImagePickError.unavailable);
+      }
+      return await _read(files, limit);
+    } finally {
+      // Lượt khác đang chạy thì tệp mới là của lượt đó.
+      if (!othersPicking) deleteNewPickerCopies(before);
     }
   }
+
+  static ImagePickError _meaningOf(String code) => switch (code) {
+    'invalid_image' => ImagePickError.unreadable,
+    _
+        when code.endsWith('_access_denied') ||
+            code.endsWith('_access_restricted') =>
+      ImagePickError.permissionDenied,
+    _ => ImagePickError.unavailable,
+  };
 
   /// Máy có thể trả nhiều hơn [limit]: phần dư tính là bị bỏ.
   ///
