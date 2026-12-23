@@ -189,6 +189,16 @@ final class QaServer {
   static String actionPath(int n, String action) =>
       '/api/v1/sessions/hoi-thoai-$n/$action';
 
+  QaRow note(String body, QaAccount author) => {
+    'id': ++_serial,
+    'body': body,
+    'user_id': author.id,
+    'user_name': author.name,
+    'agent_name': null,
+    'mentions': <Object>[],
+    'created_at': clock.now().toUtc().toIso8601String(),
+  };
+
   QaRow message(String type, String? text, {QaRow extra = const {}}) => {
     'id': ++_serial,
     'message': text,
@@ -307,6 +317,20 @@ final class QaServer {
               : null,
           'can_template': false,
         });
+      case 'notes':
+        // Không cần đang giữ, không chống trùng: mỗi lệnh là một ghi chú.
+        final body = jsonDecode(request.body) as Map<String, Object?>;
+        final text = (body['body']! as String).trim();
+        if (text.isEmpty || text.runes.length > 4000) {
+          return refuse(422, 'Bad note');
+        }
+        if (body['mentions'] case final List<Object?> mentions
+            when mentions.isEmpty) {
+          final saved = note(text, account);
+          (notes[id] ??= []).add(saved);
+          return json(201, saved);
+        }
+        return refuse(422, 'Bad mentions');
       default:
         return refuse(404, 'Not found');
     }

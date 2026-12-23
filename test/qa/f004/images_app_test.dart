@@ -8,6 +8,7 @@ import 'package:chatbot_mutiple_mobile/data/device_image_library.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
 import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/composer.dart';
+import 'package:chatbot_mutiple_mobile/ui/conversation/thread_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -118,11 +119,14 @@ void main() {
     await app.settle();
   }
 
-  /// Thanh thông báo nằm đè lên nút của tin cuối cho tới khi tự tắt.
+  String? notice(QaApp app) =>
+      app.tester.widget<ThreadNotice>(find.byType(ThreadNotice)).text;
+
+  /// Chờ báo tạm tự tắt.
   Future<void> noticeGone(QaApp app) async {
     await app.tester.pump(const Duration(seconds: 6));
     await app.settle();
-    expect(find.byType(SnackBar), findsNothing);
+    expect(notice(app), isNull);
   }
 
   /// Ảnh lấy từ bộ nhớ đang vẽ bên trong [area], trái sang phải.
@@ -384,6 +388,44 @@ void main() {
     expect(drafts(app), ['a', 'b']);
   });
 
+  for (final words in ['kèm chữ', '']) {
+    testWidgets('làm mới chen giữa lúc gửi rồi kênh từ chối, '
+        '${words.isEmpty ? 'chỉ ảnh' : 'chữ và ảnh'}: Soạn lại trả đủ ảnh', (
+      tester,
+    ) async {
+      final app = await holding(tester);
+      final server = app.server..channelRefuses = {'channel_status': 'failed'};
+      final gate = Completer<void>();
+      server.intercepts[messages1] = (request) async {
+        final answer = server.answer(request);
+        await gate.future;
+        return answer;
+      };
+      await attach(app, ['a', 'b']);
+      if (words.isEmpty) {
+        await tapSend(app);
+      } else {
+        await app.say(words);
+      }
+      final reads = server.to(detail1).length;
+      await app.elapse(_poll);
+      expect(server.to(detail1).length, greaterThan(reads));
+      gate.complete();
+      await app.settle();
+      await app.elapse(_poll);
+      expect(find.text('Không gửi được'), findsOneWidget);
+      server
+        ..channelRefuses = null
+        ..intercepts.clear();
+      await app.press('Soạn lại');
+      expect(app.draft, words);
+      expect(drafts(app), ['a', 'b']);
+      await tapSend(app);
+      expect(tagsOf(app.sent(1).last), ['a', 'b']);
+      expect({for (final b in app.sent(1)) b['client_id']}, hasLength(2));
+    });
+  }
+
   testWidgets('403 khi đang gửi ảnh: ảnh lấy lại được sau khi giữ lại chat', (
     tester,
   ) async {
@@ -569,7 +611,8 @@ void main() {
     await app.settle();
     await blocked();
     app.server.intercepts.clear();
-    await noticeGone(app);
+    // Báo tạm còn hiện cũng không được che nút của tin cuối.
+    expect(notice(app), reason);
     await app.press('Gửi lại');
     expect(saved(app), hasLength(1));
     await app.press('Đóng');

@@ -263,13 +263,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
     // Lần trước chưa rõ, nay đã thấy trong hội thoại: không lưu lần hai.
     if (_forgetSavedNote()) return (saved: true, unsure: false, error: null);
     // Đánh dấu trước khi gửi: hết phiên giữa chừng thì dấu vẫn còn.
-    final alreadyUnsure = _drafts.unsureNoteAfter(sessionId) != null;
+    final unsureAfter = _drafts.unsureNoteAfter(sessionId);
     _drafts.markNoteUnsure(sessionId, newestKnownId: _viewModel.newestNoteId);
-    final result = await _viewModel.saveNote(text);
+    final result = await _viewModel.saveNote(text, unsureAfter: unsureAfter);
     // Tấm nhập có thể đã bị gỡ; ghi chú đã lưu thì nháp vẫn phải hết.
     if (result.saved) _drafts.writeNote(sessionId, '');
     // Lần này bị từ chối không nói gì về lần chưa rõ trước đó.
-    if (result.saved || (!result.unsure && !alreadyUnsure)) {
+    if (result.saved || (!result.unsure && unsureAfter == null)) {
       _drafts.clearNoteUnsure(sessionId);
     }
     return result;

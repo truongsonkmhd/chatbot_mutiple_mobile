@@ -284,27 +284,43 @@ class ConversationViewModel extends ChangeNotifier {
   }
 
   /// Lưu ghi chú nội bộ. Không đi qua hàng gửi cho khách.
-  Future<NoteResult> saveNote(String text) async {
+  ///
+  /// [unsureAfter] khác null: lần lưu trước chưa rõ kết quả, nên đọc lại hội
+  /// thoại trước. Đã có ghi chú đó thì không lưu lần hai, không đọc được thì
+  /// chưa lưu.
+  Future<NoteResult> saveNote(String text, {int? unsureAfter}) async {
     final body = text.trim();
-    final detail = _detail;
     final user = this.user;
     if (_disposed ||
         _savingNote ||
-        detail == null ||
         user == null ||
         body.isEmpty ||
         body.runes.length > AppStrings.noteMaxLength) {
       return (saved: false, unsure: false, error: null);
     }
+    if (_detail == null) {
+      return (saved: false, unsure: false, error: AppStrings.conversationGone);
+    }
     _savingNote = true;
     // Bỏ lượt tải đang bay: nó có thể chưa có ghi chú này.
     _syncPolling();
     try {
+      if (unsureAfter != null) {
+        final fresh = await _conversations.fetch(sessionId);
+        if (_disposed) return (saved: false, unsure: true, error: null);
+        _onData(fresh);
+        if (hasMyNote(body, afterId: unsureAfter)) {
+          return (saved: true, unsure: false, error: null);
+        }
+      }
       final after = await _conversations.addNote(
         sessionId,
         body: body,
         currentUserId: user.id,
-        knownNoteIds: {for (final note in detail.notes) note.id},
+        knownNoteIds: {
+          for (final note in _detail?.notes ?? const <ConversationNote>[])
+            note.id,
+        },
       );
       // Như một lượt tải: vẫn báo nếu vừa mất quyền giữ.
       if (!_disposed) _onData(after);

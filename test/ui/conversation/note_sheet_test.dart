@@ -447,6 +447,46 @@ void main() {
       expect(warning, findsNothing);
     });
 
+    testWidgets('chưa rõ, server lưu muộn: bấm Lưu lại không lưu lần hai', (
+      tester,
+    ) async {
+      await openScreen(tester);
+      await openSheet(tester);
+      await write(tester, 'Khách cần xuất hoá đơn');
+      repo.onAddNote = (_) async => throw const TimeoutFailure();
+      await tester.tap(save);
+      await tester.pump();
+      await tester.pump();
+      expect(repo.noteCalls, hasLength(1));
+
+      // Chưa lượt tải nào kịp thấy ghi chú cho tới khi bấm Lưu lại.
+      repo.detail = testDetail(
+        userId: myUserId,
+        notes: [mine(900, 'Khách cần xuất hoá đơn')],
+      );
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repo.noteCalls, hasLength(1));
+      expect(sheet, findsNothing);
+    });
+
+    testWidgets('chưa rõ mà không đọc lại được: chưa lưu, giữ chữ', (
+      tester,
+    ) async {
+      await openScreen(tester);
+      await openSheet(tester);
+      await write(tester, 'Khách cần xuất hoá đơn');
+      repo.onAddNote = (_) async => throw const TimeoutFailure();
+      repo.onFetch = (_) async => throw const NetworkFailure();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(repo.noteCalls, hasLength(1));
+      expect(sheet, findsOneWidget);
+      expect(find.text('Khách cần xuất hoá đơn'), findsOneWidget);
+    });
+
     testWidgets('bị từ chối chắc chắn: mở lại không nhắc', (tester) async {
       repo.onAddNote = (_) async => throw const ForbiddenFailure();
       await openScreen(tester);
