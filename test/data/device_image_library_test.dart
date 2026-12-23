@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:chatbot_mutiple_mobile/data/device_image_library.dart';
@@ -14,14 +15,21 @@ const jfif = [0xff, 0xe0, 0, 4, 1, 2];
 const scan = [0xff, 0xda, 0, 2, 9, 9, 0xff, 0xd9];
 final jpeg = Uint8List.fromList([0xff, 0xd8, ...jfif, ...scan]);
 final png = Uint8List.fromList([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10]);
-final gif = Uint8List.fromList('GIF89a'.codeUnits);
+final gif = Uint8List.fromList([
+  ...'GIF89a'.codeUnits,
+  ...[1, 0, 1, 0, 0, 0, 0],
+  0x3b,
+]);
 final webp = Uint8List.fromList('RIFF\x01\x02\x03\x04WEBPVP8 '.codeUnits);
 final heic = Uint8List.fromList('\x00\x00\x00\x18ftypheic'.codeUnits);
 
 Uint8List sized(int length) => Uint8List(length)..setAll(0, jpeg);
 
 final class TestFile extends Fake implements XFile {
-  TestFile(this.bytes, {this.error});
+  TestFile(this.bytes, {this.error, this.path = 'anh.jpg'});
+
+  @override
+  final String path;
   final Uint8List bytes;
   final Object? error;
   bool wasRead = false;
@@ -165,8 +173,9 @@ void main() {
 
     test('tệp cụt hoặc hỏng thì null, không ném lỗi', () {
       final source = photo(exif(6, Endian.little));
-      final scanStart = source.length - scan.length;
-      for (var length = 2; length < scanStart + 2; length++) {
+      final scanStart = jpeg.length;
+      expect(stripJpegMetadata(source)!.length, greaterThan(scanStart));
+      for (var length = 2; length < source.length; length++) {
         expect(
           stripJpegMetadata(Uint8List.sublistView(source, 0, length)),
           isNull,
@@ -262,6 +271,78 @@ void main() {
     expect((await library.capture()).rejected, 1);
   });
 
+  group('bản sao tạm', () {
+    late Directory app;
+    late Directory outside;
+
+    setUp(() {
+      app = Directory.systemTemp.createTempSync('anh');
+      outside = Directory.systemTemp.createTempSync('ngoai');
+      for (final name in ['code_cache', 'cache/con', 'cache-khac', 'files']) {
+        Directory('${app.path}/$name').createSync(recursive: true);
+      }
+    });
+    tearDown(() {
+      app.deleteSync(recursive: true);
+      outside.deleteSync(recursive: true);
+    });
+
+    TestFile saved(String path, {Uint8List? bytes, Object? error}) {
+      File(path).writeAsBytesSync(bytes ?? jpeg);
+      return TestFile(bytes ?? jpeg, error: error, path: path);
+    }
+
+    /// Chạy như trên máy có thư mục tạm là [temporary].
+    Future<PickedImages> pick(List<TestFile> files, String temporary) {
+      picker.files = files;
+      return IOOverrides.runZoned(
+        () => library.pick(limit: 2),
+        getSystemTempDirectory: () => Directory('${app.path}/$temporary'),
+      );
+    }
+
+    test('xóa mọi ảnh, cả ảnh bị loại, đọc lỗi và phần dư', () async {
+      final files = [
+        saved('${app.path}/cache/scaled_1.jpg'),
+        saved('${app.path}/cache/2.heic', bytes: heic),
+        saved('${app.path}/cache/3.jpg', error: PlatformException(code: 'x')),
+        saved('${app.path}/code_cache/4.jpg'),
+        saved('${app.path}/cache/con/5.jpg'),
+      ];
+      final picked = await pick(files, 'code_cache');
+      expect(picked.images, hasLength(2));
+      expect(picked.rejected, 3);
+      expect(files.last.wasRead, isFalse);
+      for (final file in files) {
+        expect(File(file.path).existsSync(), isFalse, reason: file.path);
+      }
+    });
+
+    test('không bao giờ xóa ảnh ngoài thư mục tạm', () async {
+      final files = [
+        saved('${outside.path}/goc.jpg'),
+        saved('${app.path}/files/goc.jpg'),
+        saved('${app.path}/cache-khac/goc.jpg'),
+        saved('${app.path}/cache/../files/vong.jpg'),
+      ];
+      await pick(files, 'code_cache');
+      // Thư mục tạm không tên code_cache thì `cache` bên cạnh là của ai khác.
+      files.add(saved('${app.path}/cache/goc.jpg'));
+      await pick([files.last], 'files/tam');
+      for (final file in files) {
+        expect(File(file.path).existsSync(), isTrue, reason: file.path);
+      }
+    });
+
+    test('không xóa được thì vẫn trả ảnh', () async {
+      final picked = await pick([
+        TestFile(jpeg, path: '${app.path}/cache/da-mat.jpg'),
+        TestFile(jpeg, path: '${app.path}/khong-co/x.jpg'),
+      ], 'code_cache');
+      expect(picked.images, hasLength(2));
+    });
+  });
+
   test('lỗi: từ chối quyền tách khỏi lỗi khác', () async {
     final cases = <Object, ImagePickError>{
       for (final code in [
@@ -270,6 +351,7 @@ void main() {
         'photo_access_denied',
       ])
         PlatformException(code: code): ImagePickError.permissionDenied,
+      PlatformException(code: 'invalid_image'): ImagePickError.unreadable,
       PlatformException(code: 'no_available_camera'):
           ImagePickError.unavailable,
       PlatformException(code: 'already_active'): ImagePickError.unavailable,

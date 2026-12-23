@@ -251,6 +251,10 @@ abstract final class AppStrings {
   static const cameraPermissionBody =
       'Mở ứng dụng Cài đặt của máy, tìm $appName trong danh sách ứng dụng, '
       'bật quyền Máy ảnh rồi quay lại đây thử lại.';
+  static const processingImages = 'Đang xử lý ảnh…';
+  static const imagesUnreadable =
+      'Có ảnh không đọc được. Hãy chọn lại, bỏ ảnh đó ra.';
+  static const imagesGone = 'Ảnh không còn trong máy. Hãy chọn lại ảnh.';
   static const understood = 'Đã hiểu';
   static const libraryUnavailable = 'Không mở được thư viện ảnh. Thử lại sau.';
   static const cameraUnavailable = 'Không mở được máy ảnh. Thử lại sau.';

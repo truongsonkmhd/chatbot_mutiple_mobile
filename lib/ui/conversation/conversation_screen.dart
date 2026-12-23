@@ -23,6 +23,7 @@ import 'conversation_view_model.dart';
 import 'message_attachments.dart';
 import 'message_bubble.dart';
 import 'thread_items.dart';
+import 'thread_notice.dart';
 
 enum _ImageSource { library, camera }
 
@@ -54,6 +55,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   /// Thấp hơn mức này khi đang gõ thì ẩn banner, nhường chỗ cho tin nhắn.
   static const _shortBody = 400.0;
+  static const _noticeDuration = Duration(seconds: 5);
 
   late final ConversationViewModel _viewModel;
   late final ConversationDrafts _drafts;
@@ -62,7 +64,6 @@ class _ConversationScreenState extends State<ConversationScreen> {
   final _composerFocus = FocusNode();
   final _scroll = ScrollController();
   final _newSliver = GlobalKey();
-  final _threadMessenger = GlobalKey<ScaffoldMessengerState>();
 
   List<ThreadItem> _items = const [];
 
@@ -81,6 +82,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   /// Từ lúc mở bảng chọn tới khi có ảnh: chỉ một lượt mỗi lúc.
   bool _picking = false;
+
+  /// Đang chờ ảnh từ máy: khoá Gửi để ảnh không rơi sang tin sau.
+  bool _processingImages = false;
+
+  /// Báo tạm, nằm dưới khung tin nên không che nút nào.
+  String? _notice;
+  Timer? _noticeTimer;
 
   @override
   void initState() {
@@ -106,6 +114,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   @override
   void dispose() {
+    _noticeTimer?.cancel();
     _lifecycle.dispose();
     _viewModel.dispose();
     _composer.dispose();
@@ -192,6 +201,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // Gửi
 
   void _send() {
+    if (_processingImages) return;
     final wasFollowing = _follow;
     _follow = true;
     if (!_viewModel.send(_composer.text, images: _images)) {
@@ -206,6 +216,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   void _compose(
     String text, {
     List<OutgoingImage> images = const [],
+    bool imagesGone = false,
     OutgoingMessage? discard,
   }) {
     if (text.isNotEmpty) {
@@ -223,6 +234,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _showMessages([
       // Ô soạn đang ẩn: nói rõ tin đã đi đâu.
       if (!canReply) AppStrings.movedToDraft,
+      if (imagesGone) AppStrings.imagesGone,
       if (trimmed) AppStrings.imagesTrimmed,
     ]);
   }
@@ -261,9 +273,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       // Nháp có thể đã nhận ảnh hoặc đã gửi trong lúc hỏi.
       final limit = OutgoingImage.maxPerMessage - _images.length;
       if (limit <= 0) return;
-      final picked = await (camera
-          ? widget.images.capture()
-          : widget.images.pick(limit: limit));
+      final picked = await _fetchImages(camera: camera, limit: limit);
       if (abandoned()) return;
       final trimmed = _addToDraft(picked.images);
       _showMessages([
@@ -277,17 +287,35 @@ class _ConversationScreenState extends State<ConversationScreen> {
       switch (exception.error) {
         case ImagePickError.permissionDenied:
           await _showImagePermission(camera: camera);
+        case ImagePickError.unreadable:
+          _showMessage(AppStrings.imagesUnreadable);
         case ImagePickError.unavailable:
-          _showMessage(
-            camera
-                ? AppStrings.cameraUnavailable
-                : AppStrings.libraryUnavailable,
-          );
+          _showUnavailable(camera: camera);
       }
+    } catch (_) {
+      if (!abandoned()) _showUnavailable(camera: camera);
     } finally {
       _picking = false;
     }
   }
+
+  Future<PickedImages> _fetchImages({
+    required bool camera,
+    required int limit,
+  }) async {
+    setState(() => _processingImages = true);
+    try {
+      return await (camera
+          ? widget.images.capture()
+          : widget.images.pick(limit: limit));
+    } finally {
+      if (mounted) setState(() => _processingImages = false);
+    }
+  }
+
+  void _showUnavailable({required bool camera}) => _showMessage(
+    camera ? AppStrings.cameraUnavailable : AppStrings.libraryUnavailable,
+  );
 
   Future<_ImageSource?> _askImageSource() => showModalBottomSheet<_ImageSource>(
     context: context,
@@ -368,12 +396,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    // Hiện trong khung tin nhắn để không che ô soạn.
-    (_threadMessenger.currentState ?? ScaffoldMessenger.of(context))
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(behavior: SnackBarBehavior.fixed, content: Text(message)),
-      );
+    _noticeTimer?.cancel();
+    _noticeTimer = Timer(_noticeDuration, () => setState(() => _notice = null));
+    setState(() => _notice = message);
   }
 
   Future<void> _run(ThreadAction action) async {
@@ -622,15 +647,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
         Expanded(
           child: StaleStrip(
             text: _staleText,
-            child: ScaffoldMessenger(
-              key: _threadMessenger,
-              child: Scaffold(
-                primary: false,
-                resizeToAvoidBottomInset: false,
-                body: _items.isEmpty
-                    ? const Center(child: Text(AppStrings.conversationEmpty))
-                    : _thread(detail),
-              ),
+            child: ThreadNotice(
+              text: _notice,
+              child: _items.isEmpty
+                  ? const Center(child: Text(AppStrings.conversationEmpty))
+                  : _thread(detail),
             ),
           ),
         ),
@@ -658,6 +679,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             maxHeight: height * (typingInShortSpace ? .75 : .5),
             onSend: _send,
             images: _images,
+            processingImages: _processingImages,
             onAddImage: () => unawaited(_addImages()),
             onRemoveImage: (image) => _setImages(
               List.unmodifiable(_images.where((other) => other != image)),
@@ -772,6 +794,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
           canReply: canReply,
           busy: _viewModel.running != null,
           onResend: _viewModel.resend,
+          keptImages: widget.outbox.imagesOf,
           onCompose: _compose,
           onDiscard: (message) => unawaited(_discard(message)),
         );

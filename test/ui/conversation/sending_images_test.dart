@@ -13,6 +13,7 @@ import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/conversation_screen.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/conversation_view_model.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/message_attachments.dart';
+import 'package:chatbot_mutiple_mobile/ui/conversation/thread_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -234,7 +235,10 @@ void main() {
       await add(tester, const []);
       expect(library.pickLimits, [3]);
       expect(thumb(1), findsNothing);
-      expect(find.byType(SnackBar), findsNothing);
+      expect(
+        tester.widget<ThreadNotice>(find.byType(ThreadNotice)).text,
+        isNull,
+      );
     });
 
     testWidgets('bấm nhanh hai lần chỉ mở một bảng chọn', (tester) async {
@@ -265,13 +269,21 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(AppStrings.fromLibrary));
       await tester.pumpAndSettle();
-      await tester.tap(addButton);
+      await tester.enterText(input, 'Chào');
+      await tester.pump();
+      expect(find.text(AppStrings.processingImages), findsOneWidget);
+      expect(canSend(tester), isFalse);
+      expect(addButton, findsNothing);
+      await tester.tap(find.byTooltip(AppStrings.processingImages));
       await tester.pumpAndSettle();
       expect(find.text(AppStrings.fromLibrary), findsNothing);
       expect(slow.calls, 1);
       slow.result.complete(PickedImages([photo(1)]));
       await tester.pumpAndSettle();
       expect(thumb(1), findsOneWidget);
+      expect(find.text(AppStrings.processingImages), findsNothing);
+      expect(addButton, findsOneWidget);
+      expect(canSend(tester), isTrue);
     });
 
     testWidgets('không được trả lời thì không có nút thêm ảnh', (tester) async {
@@ -311,6 +323,35 @@ void main() {
         library.error = const ImagePickException(ImagePickError.unavailable);
         await add(tester, const [], source: source);
         expect(find.text(unavailable), findsOneWidget);
+      });
+    }
+
+    for (final (error, text) in [
+      (
+        const ImagePickException(ImagePickError.unreadable),
+        AppStrings.imagesUnreadable,
+      ),
+      (StateError('lạ'), AppStrings.libraryUnavailable),
+    ]) {
+      testWidgets('${error.runtimeType} khi đang xử lý: báo và mở khoá', (
+        tester,
+      ) async {
+        final slow = _SlowLibrary();
+        await openScreen(tester, images: slow);
+        await tester.enterText(input, 'Chào');
+        await tester.tap(addButton);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(AppStrings.fromLibrary));
+        await tester.pumpAndSettle();
+        expect(canSend(tester), isFalse);
+        slow.result.completeError(error);
+        await tester.pumpAndSettle();
+        expect(find.text(text), findsOneWidget);
+        expect(find.text(AppStrings.processingImages), findsNothing);
+        expect(canSend(tester), isTrue);
+        expect(addButton, findsOneWidget);
+        await tester.pump(const Duration(seconds: 6));
+        expect(find.text(text), findsNothing);
       });
     }
 
@@ -595,6 +636,85 @@ void main() {
       },
     );
 
+    Message rejected({String text = '', String? userId = myUserId}) =>
+        testMessage(
+          type: MessageType.agent,
+          userId: userId,
+          text: text,
+          clientId: 'client-9',
+          attributes: const {'delivery_status': 'failed'},
+          attachments: [
+            Attachment(
+              id: 9,
+              filename: 'anh-1.png',
+              fileUrl: Uri.parse('https://example.com/a.png'),
+              contentType: 'image/png',
+              fileSize: 1,
+            ),
+          ],
+        );
+
+    testWidgets('bản server, tin chỉ có ảnh: lấy ảnh còn giữ, không nhân đôi', (
+      tester,
+    ) async {
+      final images = [photo(1), photo(2)];
+      outbox.keptImages['client-9'] = images;
+      repo.detail = testDetail(userId: myUserId, messages: [rejected()]);
+      await openScreen(tester);
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text(AppStrings.compose));
+        await tester.pumpAndSettle();
+      }
+      expect(find.text(AppStrings.imagesGone), findsNothing);
+      await tester.tap(sendButton);
+      await tester.pumpAndSettle();
+      expect(outbox.sentImages.single, images);
+    });
+
+    testWidgets('bản server, ảnh không còn: trả chữ và báo', (tester) async {
+      repo.detail = testDetail(
+        userId: myUserId,
+        messages: [rejected(text: 'Tin cũ')],
+      );
+      await openScreen(tester);
+      await tester.tap(find.text(AppStrings.compose));
+      await tester.pumpAndSettle();
+      expect(draft(tester), 'Tin cũ');
+      expect(find.text(AppStrings.imagesGone), findsOneWidget);
+      expect(thumb(1), findsNothing);
+    });
+
+    testWidgets('bản server của đồng nghiệp: không có "Soạn lại"', (
+      tester,
+    ) async {
+      repo.detail = testDetail(
+        userId: myUserId,
+        messages: [rejected(text: 'Tin cũ', userId: colleagueId)],
+      );
+      await openScreen(tester);
+      expect(find.text(AppStrings.compose), findsNothing);
+    });
+
+    testWidgets('báo tạm không che nút của tin cuối', (tester) async {
+      await openScreen(tester);
+      outbox.put(
+        message(OutgoingStatus.notSent, failure: const TimeoutFailure()),
+      );
+      await tester.pumpAndSettle();
+      await add(tester, const [], rejected: 1);
+      final notice = find.text(AppStrings.imagesRejected(1));
+      expect(notice, findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.text(AppStrings.resend)).dy,
+        lessThanOrEqualTo(tester.getTopLeft(notice).dy),
+      );
+      await tester.tap(find.text(AppStrings.resend));
+      expect(outbox.retried, ['client-9']);
+      await tester.tap(find.text(AppStrings.discard));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget);
+    });
+
     testWidgets('không còn giữ: ảnh vào nháp và báo rõ', (tester) async {
       repo.detail = testDetail(userId: colleagueId);
       await openScreen(tester);
@@ -646,7 +766,11 @@ void main() {
         await tester.tap(addButton);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
-        library.next = PickedImages([photo(1), photo(2), photo(3)]);
+        library.next = PickedImages([
+          photo(1),
+          photo(2),
+          photo(3),
+        ], rejected: 1);
         await tester.ensureVisible(find.text(AppStrings.fromLibrary));
         await tester.tap(find.text(AppStrings.fromLibrary));
         await tester.pumpAndSettle();
@@ -663,6 +787,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
 
+        // Báo tạm đang hiện cũng không tràn.
+        expect(find.text(AppStrings.imagesRejected(1)), findsOneWidget);
         final bottom = size.height - keyboard;
         final field = tester.getRect(input);
         // Đủ một dòng chữ 200% và nằm trọn trên bàn phím.
@@ -685,6 +811,15 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  }
+
+  for (final scale in [.85, 1.0, 2.0]) {
+    testWidgets('ô chữ cao tối thiểu 48 ở cỡ chữ $scale', (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearAllTestValues);
+      await openScreen(tester);
+      expect(tester.getSize(input).height, greaterThanOrEqualTo(48));
+    });
   }
 
   testWidgets('hướng dẫn cấp quyền không tràn ở 320x568, chữ 200%', (

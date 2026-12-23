@@ -4,7 +4,8 @@ import 'package:image_picker/image_picker.dart';
 import '../models/outgoing_image.dart';
 import '../repositories/image_library.dart';
 import 'image_format.dart';
-import 'jpeg_metadata.dart';
+import 'image_metadata.dart';
+import 'temporary_copy.dart';
 
 /// Thư viện ảnh và máy ảnh của điện thoại.
 final class DeviceImageLibrary implements ImageLibrary {
@@ -49,46 +50,53 @@ final class DeviceImageLibrary implements ImageLibrary {
     try {
       return await action(_picker ?? ImagePicker());
     } on PlatformException catch (error) {
-      throw ImagePickException(
-        error.code.endsWith('_access_denied') ||
-                error.code.endsWith('_access_restricted')
-            ? ImagePickError.permissionDenied
-            : ImagePickError.unavailable,
-      );
+      throw ImagePickException(switch (error.code) {
+        'invalid_image' => ImagePickError.unreadable,
+        final code
+            when code.endsWith('_access_denied') ||
+                code.endsWith('_access_restricted') =>
+          ImagePickError.permissionDenied,
+        _ => ImagePickError.unavailable,
+      });
     } catch (_) {
       throw const ImagePickException(ImagePickError.unavailable);
     }
   }
 
   /// Máy có thể trả nhiều hơn [limit]: phần dư tính là bị bỏ.
+  ///
+  /// Đọc xong thì xóa mọi bản sao tạm, vì trong đó còn nơi chụp.
   static Future<PickedImages> _read(List<XFile> files, int limit) async {
     final images = <OutgoingImage>[];
-    for (final file in files) {
-      if (images.length == limit) break;
-      final image = await _load(file, images.length + 1);
-      if (image != null) images.add(image);
+    try {
+      for (final file in files) {
+        if (images.length == limit) break;
+        final image = await _load(file, images.length + 1);
+        if (image != null) images.add(image);
+      }
+    } finally {
+      for (final file in files) {
+        await deleteTemporaryCopy(file.path);
+      }
     }
     return PickedImages(images, rejected: files.length - images.length);
   }
 
   /// null khi quá lớn, loại không gửi được hoặc không đọc được.
   static Future<OutgoingImage?> _load(XFile file, int number) async {
-    Uint8List? bytes;
+    final Uint8List source;
     try {
       // Hỏi cỡ trước để không nạp tệp quá lớn vào bộ nhớ.
       if (await file.length() > OutgoingImage.maxBytes) return null;
-      bytes = await file.readAsBytes();
+      source = await file.readAsBytes();
     } on Exception {
       return null;
     }
-    final format = ImageFormat.detect(bytes);
+    final format = ImageFormat.detect(source);
+    if (format == null) return null;
     // Trình chọn ảnh có thể để lại nơi chụp trong ảnh.
-    if (format == ImageFormat.jpeg) bytes = stripJpegMetadata(bytes);
-    if (format == null ||
-        bytes == null ||
-        bytes.length > OutgoingImage.maxBytes) {
-      return null;
-    }
+    final bytes = stripImageMetadata(format, source);
+    if (bytes == null || bytes.length > OutgoingImage.maxBytes) return null;
     return OutgoingImage(
       bytes: bytes,
       filename: format.fileName(number),

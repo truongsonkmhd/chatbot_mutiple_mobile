@@ -536,6 +536,95 @@ void main() {
       await pumpEventQueue();
       expect(server.sentImages.last.single, same(photo));
     });
+
+    group('tin không tới khách, đã gỡ khỏi hàng chờ', () {
+      const refused = {'delivery_status': 'failed'};
+      const expired = SignedOut(SignedOutReason.expired);
+
+      /// Gửi một tin có ảnh, kênh từ chối, rồi server trả tin đó về.
+      Future<String> undelivered() async {
+        outbox.send(sessionId, 'x', images: [photo]);
+        await pumpEventQueue();
+        final id = messages().single.clientId;
+        await succeed(0, error: 'Kênh từ chối');
+        outbox.reconcile(sessionId, [stored(id, attributes: refused)]);
+        expect(messages(), isEmpty);
+        return id;
+      }
+
+      test('còn ảnh tới khi soạn lại', () async {
+        final id = await undelivered();
+        expect(outbox.imagesOf(id).single, same(photo));
+        expect(outbox.unsentCount, 0);
+        outbox.reconcile(sessionId, [stored(id, attributes: refused)]);
+        expect(outbox.imagesOf(id).single, same(photo));
+        outbox.discard(id);
+        expect(outbox.imagesOf(id), isEmpty);
+      });
+
+      test('chỉ một phía báo không tới cũng giữ', () async {
+        outbox.send(sessionId, 'x', images: [photo]);
+        await pumpEventQueue();
+        final id = messages().single.clientId;
+        await succeed(0, error: 'Kênh từ chối');
+        outbox.reconcile(sessionId, [stored(id)]);
+        expect(outbox.imagesOf(id).single, same(photo));
+
+        // Mất phản hồi, lượt tải sau mới biết là không tới.
+        outbox.send(sessionId, 'y', images: [photo]);
+        await pumpEventQueue();
+        final lost = messages().single.clientId;
+        await fail(1, const TimeoutFailure());
+        outbox.reconcile(sessionId, [stored(lost, attributes: refused)]);
+        expect(messages(), isEmpty);
+        expect(outbox.imagesOf(lost).single, same(photo));
+      });
+
+      test('tin đã tới khách thì không giữ', () async {
+        outbox.send(sessionId, 'x', images: [photo]);
+        await pumpEventQueue();
+        final id = messages().single.clientId;
+        await succeed(0);
+        expect(outbox.imagesOf(id).single, same(photo));
+        outbox.reconcile(sessionId, [stored(id)]);
+        expect(outbox.imagesOf(id), isEmpty);
+        expect(outbox.imagesOf('khong-co'), isEmpty);
+      });
+
+      test('hết phiên: giữ cho đúng người, kể cả hai lần', () async {
+        final id = await undelivered();
+        outbox.send(sessionId, 'y', images: [photo]);
+        await pumpEventQueue();
+        final waiting = messages().single.clientId;
+        await succeed(1, error: 'Kênh từ chối');
+        for (var i = 0; i < 2; i++) {
+          auth.emit(expired, newEpoch: true);
+          expect(outbox.imagesOf(id), isEmpty);
+          expect(outbox.imagesOf(waiting), isEmpty);
+          auth.emit(SignedIn(testUser()), newEpoch: true);
+          expect(outbox.imagesOf(id).single, same(photo));
+          expect(outbox.imagesOf(waiting).single, same(photo));
+        }
+        expect(messages(), isEmpty);
+      });
+
+      test('đăng xuất hoặc người khác vào: xóa hẳn', () async {
+        final id = await undelivered();
+        auth.emit(expired, newEpoch: true);
+        auth.emit(SignedIn(testUser(id: 'nguoi-khac')), newEpoch: true);
+        expect(outbox.imagesOf(id), isEmpty);
+        auth.emit(expired, newEpoch: true);
+        auth.emit(SignedIn(testUser()), newEpoch: true);
+        expect(outbox.imagesOf(id), isEmpty);
+      });
+
+      test('đăng xuất rồi chính người đó vào lại: đã xóa', () async {
+        final id = await undelivered();
+        auth.emit(const SignedOut(), newEpoch: true);
+        auth.emit(SignedIn(testUser()), newEpoch: true);
+        expect(outbox.imagesOf(id), isEmpty);
+      });
+    });
   });
 
   test('sau dispose thì im lặng', () async {

@@ -43,6 +43,12 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   /// Tin chưa gửi của phiên vừa hết hạn; không hiện, không gửi.
   List<OutgoingMessage> _kept = [];
 
+  /// Ảnh của tin không tới khách mà [reconcile] đã gỡ, để còn soạn lại.
+  final Map<String, List<OutgoingImage>> _undelivered = {};
+
+  /// [_undelivered] của phiên vừa hết hạn; chưa ai được xem.
+  Map<String, List<OutgoingImage>> _keptUndelivered = {};
+
   /// Mỗi hội thoại một hàng clientId chờ gửi; có hàng nghĩa là đang chạy.
   Map<String, Queue<String>> _queues = {};
 
@@ -83,7 +89,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
 
   @override
   List<OutgoingImage> imagesOf(String clientId) =>
-      _messages[clientId]?.images ?? const [];
+      _messages[clientId]?.images ?? _undelivered[clientId] ?? const [];
 
   @override
   void retry(String clientId) {
@@ -104,8 +110,11 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
 
   @override
   void discard(String clientId) {
-    if (_disposed || _messages.remove(clientId) == null) return;
-    notifyListeners();
+    if (_disposed) return;
+    final images = _undelivered.remove(clientId);
+    if (_messages.remove(clientId) != null || images != null) {
+      notifyListeners();
+    }
   }
 
   @override
@@ -113,9 +122,13 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
     if (_disposed) return;
     final before = _messages.length;
     for (final message in serverMessages) {
-      final clientId = message.clientId;
-      if (_messages[clientId]?.sessionId == sessionId) {
-        _messages.remove(clientId);
+      final local = _messages[message.clientId];
+      if (local == null || local.sessionId != sessionId) continue;
+      _messages.remove(local.clientId);
+      if (local.images.isNotEmpty &&
+          (message.isUndelivered ||
+              local.status == OutgoingStatus.undelivered)) {
+        _undelivered[local.clientId] = local.images;
       }
     }
     if (_messages.length != before) notifyListeners();
@@ -146,12 +159,27 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
       SignedIn(:final user) when user.id == _userId => _kept,
       _ => <OutgoingMessage>[],
     };
+    final keptUndelivered = switch (_auth.state) {
+      SignedOut(reason: SignedOutReason.expired) => {
+        ..._keptUndelivered,
+        ..._undelivered,
+        // Chữ đã có trên server, máy chỉ còn giữ ảnh.
+        for (final message in _messages.values)
+          if (message.status == OutgoingStatus.undelivered &&
+              message.images.isNotEmpty)
+            message.clientId: message.images,
+      },
+      SignedIn(:final user) when user.id == _userId => _keptUndelivered,
+      _ => <String, List<OutgoingImage>>{},
+    };
     _reset();
     if (_signedInUserId(_auth) case final userId?) {
       _userId = userId;
       _messages.addAll({for (final message in kept) message.clientId: message});
+      _undelivered.addAll(keptUndelivered);
     } else {
       _kept = kept;
+      _keptUndelivered = keptUndelivered;
     }
     if (before > 0 || _messages.isNotEmpty) notifyListeners();
   }
@@ -180,6 +208,8 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   void _reset() {
     _messages.clear();
     _kept = [];
+    _undelivered.clear();
+    _keptUndelivered = {};
     for (final queue in _queues.values) {
       queue.clear();
     }

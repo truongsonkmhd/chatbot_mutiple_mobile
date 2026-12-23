@@ -16,6 +16,7 @@ class Composer extends StatelessWidget {
     required this.maxHeight,
     required this.onSend,
     required this.images,
+    required this.processingImages,
     required this.onAddImage,
     required this.onRemoveImage,
   });
@@ -29,6 +30,9 @@ class Composer extends StatelessWidget {
 
   /// Ảnh sẽ đi cùng tin này.
   final List<OutgoingImage> images;
+
+  /// Đang chờ ảnh từ máy: chưa gửi và chưa thêm tiếp được.
+  final bool processingImages;
   final VoidCallback onAddImage;
   final ValueChanged<OutgoingImage> onRemoveImage;
 
@@ -42,27 +46,38 @@ class Composer extends StatelessWidget {
     final largeText = scaler.scale(10) >= 13;
     final most = largeText ? 3 : 5;
     final full = images.length >= OutgoingImage.maxPerMessage;
+    final note = processingImages
+        ? AppStrings.processingImages
+        : full
+        ? AppStrings.imageLimitReached
+        : null;
     return ValueListenableBuilder(
       valueListenable: controller,
       builder: (context, value, _) {
         final length = value.text.trim().runes.length;
         final tooLong = length > AppStrings.messageMaxLength;
         final canSend =
-            enabled && (length > 0 || images.isNotEmpty) && !tooLong;
+            enabled &&
+            !processingImages &&
+            (length > 0 || images.isNotEmpty) &&
+            !tooLong;
         final showCounter = length >= AppStrings.messageCounterFrom;
         // Lề quanh ô, lề trong ô, rồi tới dòng đếm.
         final smallLine = scaler.scale(12) * 1.5;
         final line = scaler.scale(16) * 1.45;
         var room =
-            maxHeight - 40 - (showCounter ? smallLine + AppSpacing.xs : 0);
+            maxHeight - 42 - (showCounter ? smallLine + AppSpacing.xs : 0);
         // Chữ đang gõ được ưu tiên: thiếu chiều cao thì ảnh nằm cùng hàng với
-        // ô chữ, rồi mới tới câu báo đủ ảnh.
+        // ô chữ, rồi mới tới câu báo. Nhãn nút thêm luôn có câu đó.
         const stripHeight = _Thumbnail.size + AppSpacing.xs;
         final stripAbove = images.isNotEmpty && room - stripHeight >= line;
         if (stripAbove) room -= stripHeight;
-        final reasonHeight = smallLine * (largeText ? 2 : 1) + AppSpacing.xs;
-        final showReason = full && stripAbove && room - reasonHeight >= line;
-        if (showReason) room -= reasonHeight;
+        final noteHeight = smallLine * (largeText ? 2 : 1) + AppSpacing.xs;
+        final showNote =
+            note != null &&
+            (images.isEmpty || stripAbove) &&
+            room - noteHeight >= line;
+        if (showNote) room -= noteHeight;
         final lines = (room / line).floor();
         final strip = SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -87,13 +102,16 @@ class Composer extends StatelessWidget {
             spacing: AppSpacing.xs,
             children: [
               if (stripAbove) strip,
-              if (showReason)
-                Text(
-                  AppStrings.imageLimitReached,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+              if (showNote)
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    note,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               Row(
@@ -102,14 +120,16 @@ class Composer extends StatelessWidget {
                 children: [
                   IconButton(
                     // Khoá thì nhãn nói luôn lý do.
-                    tooltip: full
-                        ? AppStrings.imageLimitReached
-                        : AppStrings.addImage,
+                    tooltip: note ?? AppStrings.addImage,
                     style: IconButton.styleFrom(
                       minimumSize: const Size.square(AppSizes.minTouch),
                     ),
-                    onPressed: full ? null : onAddImage,
-                    icon: const Icon(Icons.add_photo_alternate_outlined),
+                    onPressed: note == null ? onAddImage : null,
+                    icon: Icon(
+                      processingImages
+                          ? Icons.hourglass_top
+                          : Icons.add_photo_alternate_outlined,
+                    ),
                   ),
                   if (images.isNotEmpty && !stripAbove)
                     ConstrainedBox(
@@ -146,6 +166,13 @@ class Composer extends StatelessWidget {
                           decoration: const InputDecoration(
                             hintText: AppStrings.composerHint,
                             isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: 13,
+                            ),
+                            constraints: BoxConstraints(
+                              minHeight: AppSizes.minTouch,
+                            ),
                           ),
                         ),
                       ),

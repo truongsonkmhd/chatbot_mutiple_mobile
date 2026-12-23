@@ -17,6 +17,7 @@ import 'thread_items.dart';
 typedef ComposeAgain = void Function(
   String text, {
   List<OutgoingImage> images,
+  bool imagesGone,
   OutgoingMessage? discard,
 });
 
@@ -31,6 +32,7 @@ class ThreadItemView extends StatelessWidget {
     required this.imageOf,
     required this.onOpenImage,
     required this.onReloadImage,
+    required this.keptImages,
     required this.canReply,
     required this.busy,
     required this.onResend,
@@ -45,6 +47,9 @@ class ThreadItemView extends StatelessWidget {
   final ThreadImage Function(Attachment attachment) imageOf;
   final ValueChanged<Attachment> onOpenImage;
   final ValueChanged<Attachment> onReloadImage;
+
+  /// Ảnh còn trong máy của tin đã có trên server, theo client_id.
+  final List<OutgoingImage> Function(String clientId) keptImages;
 
   /// Mình đang giữ hội thoại và được trả lời.
   final bool canReply;
@@ -107,6 +112,7 @@ class ThreadItemView extends StatelessWidget {
     final empty =
         text.isEmpty && message.attachments.isEmpty && message.products.isEmpty;
     final undelivered = message.isUndelivered || message.isDeliveryBlocked;
+    final hasImage = message.attachments.any((a) => a.isImage);
     final mine =
         message.messageType == MessageType.agent && message.userId == myUserId;
     return _Bubble(
@@ -142,8 +148,21 @@ class ThreadItemView extends StatelessWidget {
           : const [],
       busy: busy,
       actions: [
-        if (undelivered && mine && text.isNotEmpty && canReply)
-          (AppStrings.compose, () => onCompose(text)),
+        if (undelivered && mine && canReply && (text.isNotEmpty || hasImage))
+          (
+            AppStrings.compose,
+            () {
+              final clientId = message.clientId;
+              final images = clientId == null
+                  ? const <OutgoingImage>[]
+                  : keptImages(clientId);
+              onCompose(
+                text,
+                images: images,
+                imagesGone: hasImage && images.isEmpty,
+              );
+            },
+          ),
       ],
     );
   }
