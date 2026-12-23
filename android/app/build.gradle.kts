@@ -47,3 +47,16 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Bỏ tink bản JVM: trùng lớp với tink-android mà flutter_secure_storage dùng.
+    implementation("org.unifiedpush.android:connector:3.3.6") {
+        exclude(group = "com.google.crypto.tink", module = "tink")
+    }
+    implementation("com.google.crypto.tink:tink-android:1.23.0")
+    implementation("org.unifiedpush.android:embedded-fcm-distributor:3.1.0")
+
+    testImplementation("junit:junit:4.13.2")
+    // android.jar của unit test chỉ có vỏ org.json.
+    testImplementation("org.json:json:20240303")
+}
