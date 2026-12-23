@@ -5,9 +5,11 @@ library;
 import 'package:chatbot_mutiple_mobile/app/dependencies.dart';
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/models/message.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/repositories/conversation_repository.dart';
+import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
 import 'package:chatbot_mutiple_mobile/repositories/inbox_repository.dart';
 import 'package:chatbot_mutiple_mobile/repositories/outbox.dart';
 import 'package:chatbot_mutiple_mobile/repositories/session_store.dart';
@@ -176,6 +178,9 @@ class FakeConversationRepository implements ConversationRepository {
   /// Tên lệnh theo thứ tự gọi: fetch, takeOver, release, close, reopen, send.
   final List<String> calls = [];
   final List<SendCall> sendCalls = [];
+
+  /// Ảnh của từng lệnh trong [sendCalls].
+  final List<List<OutgoingImage>> sentImages = [];
   bool? lastRequestRating;
 
   late Future<ConversationDetail> Function(String sessionId) onFetch = (
@@ -252,8 +257,10 @@ class FakeConversationRepository implements ConversationRepository {
     String sessionId, {
     required String clientId,
     required String text,
+    List<OutgoingImage> images = const [],
   }) {
     calls.add('send');
+    sentImages.add(images);
     final call = (sessionId: sessionId, clientId: clientId, text: text);
     sendCalls.add(call);
     return onSend(call);
@@ -264,6 +271,9 @@ class FakeConversationRepository implements ConversationRepository {
 class FakeOutbox extends ChangeNotifier implements Outbox {
   final List<OutgoingMessage> _messages = [];
   final List<({String sessionId, String text})> sent = [];
+
+  /// Ảnh của từng lệnh trong [sent].
+  final List<List<OutgoingImage>> sentImages = [];
   final List<String> retried = [];
   final List<String> discarded = [];
   int reconcileCalls = 0;
@@ -297,14 +307,20 @@ class FakeOutbox extends ChangeNotifier implements Outbox {
 
   /// Tạo tin đang gửi với `clientId` lần lượt là client-1, client-2...
   @override
-  void send(String sessionId, String text) {
+  void send(
+    String sessionId,
+    String text, {
+    List<OutgoingImage> images = const [],
+  }) {
     sent.add((sessionId: sessionId, text: text));
+    sentImages.add(images);
     put(
       OutgoingMessage(
         clientId: 'client-${_nextId++}',
         sessionId: sessionId,
         text: text,
         createdAt: testNow,
+        images: images,
       ),
     );
   }
@@ -331,17 +347,41 @@ class FakeOutbox extends ChangeNotifier implements Outbox {
   }
 }
 
+/// Trả [next] ở mỗi lần chọn hoặc chụp, hoặc ném [error].
+class FakeImageLibrary implements ImageLibrary {
+  PickedImages next = const PickedImages([]);
+  ImagePickException? error;
+  final List<int> pickLimits = [];
+  int captureCalls = 0;
+
+  @override
+  Future<PickedImages> pick({required int limit}) async {
+    pickLimits.add(limit);
+    if (error case final error?) throw error;
+    return next;
+  }
+
+  @override
+  Future<PickedImages> capture() async {
+    captureCalls++;
+    if (error case final error?) throw error;
+    return next;
+  }
+}
+
 /// Bộ phụ thuộc toàn đồ giả; truyền phần nào thì dùng phần đó.
 AppDependencies fakeDependencies({
   FakeAuthRepository? auth,
   FakeInboxRepository? inbox,
   FakeConversationRepository? conversations,
   FakeOutbox? outbox,
+  FakeImageLibrary? images,
   FakeClock? clock,
 }) => AppDependencies(
   auth: auth ?? FakeAuthRepository(),
   inbox: inbox ?? FakeInboxRepository(),
   conversations: conversations ?? FakeConversationRepository(),
   outbox: outbox ?? FakeOutbox(),
+  images: images ?? FakeImageLibrary(),
   clock: clock ?? FakeClock(),
 );

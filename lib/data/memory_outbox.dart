@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../core/clock.dart';
 import '../core/failure.dart';
 import '../models/message.dart';
+import '../models/outgoing_image.dart';
 import '../models/outgoing_message.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/conversation_repository.dart';
@@ -59,7 +60,11 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
       message.status == OutgoingStatus.notSent;
 
   @override
-  void send(String sessionId, String text) {
+  void send(
+    String sessionId,
+    String text, {
+    List<OutgoingImage> images = const [],
+  }) {
     if (_disposed || text.trim().isEmpty) return;
     _start(
       OutgoingMessage(

@@ -23,6 +23,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 import '../../support/fake_clock.dart';
+import '../../support/fakes.dart';
 
 const qaLogin = '/api/v1/users/login';
 const qaRefresh = '/api/v1/users/refresh';
@@ -450,6 +451,7 @@ final class QaApp {
   final WidgetTester tester;
   final clock = FakeClock();
   late final server = QaServer(clock);
+  final images = FakeImageLibrary();
   late AppDependencies dependencies;
   int _launches = 0;
 
@@ -466,6 +468,7 @@ final class QaApp {
     final api = ApiClient(config: config, client: client, auth: auth);
     final conversations = ApiConversationRepository(api);
     dependencies = AppDependencies(
+      images: images,
       auth: auth,
       inbox: ApiInboxRepository(api),
       conversations: conversations,

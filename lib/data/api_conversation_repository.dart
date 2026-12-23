@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../core/failure.dart';
 import '../models/conversation.dart';
 import '../models/message.dart';
+import '../models/outgoing_image.dart';
 import '../repositories/conversation_repository.dart';
 import 'api_client.dart';
 import 'json_mappers.dart';
@@ -86,6 +87,7 @@ final class ApiConversationRepository implements ConversationRepository {
     String sessionId, {
     required String clientId,
     required String text,
+    List<OutgoingImage> images = const [],
   }) async => replyResultFromJson(
     await _api.post(
       _action(sessionId, 'messages'),

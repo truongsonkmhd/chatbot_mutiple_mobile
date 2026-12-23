@@ -9,6 +9,7 @@ import 'data/api_auth_repository.dart';
 import 'data/api_client.dart';
 import 'data/api_conversation_repository.dart';
 import 'data/api_inbox_repository.dart';
+import 'data/device_image_library.dart';
 import 'data/memory_outbox.dart';
 import 'data/secure_session_store.dart';
 
@@ -43,5 +44,6 @@ AppDependencies _createDependencies(AppConfig config) {
       auth: auth,
       clock: clock,
     ),
+    images: const DeviceImageLibrary(),
   );
 }

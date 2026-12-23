@@ -1,6 +1,7 @@
 import '../core/failure.dart';
 import 'conversation.dart';
 import 'message.dart';
+import 'outgoing_image.dart';
 
 enum OutgoingStatus { sending, notSent, sent, undelivered }
 
@@ -10,6 +11,7 @@ final class OutgoingMessage {
     required this.sessionId,
     required this.text,
     required this.createdAt,
+    this.images = const [],
     this.status = OutgoingStatus.sending,
     this.failure,
     this.serverMessage,
@@ -20,6 +22,7 @@ final class OutgoingMessage {
   final String sessionId;
   final String text;
   final DateTime createdAt;
+  final List<OutgoingImage> images;
   final OutgoingStatus status;
   final AppFailure? failure;
   final Message? serverMessage;
