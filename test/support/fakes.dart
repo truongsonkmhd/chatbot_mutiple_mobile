@@ -1,0 +1,334 @@
+/// Repository giả. Mỗi thao tác có một hàm `on...` thay được: trả giá trị,
+/// ném AppFailure, hoặc trả `Completer.future` để giữ lại phản hồi.
+library;
+
+import 'package:chatbot_mutiple_mobile/app/dependencies.dart';
+import 'package:chatbot_mutiple_mobile/models/conversation.dart';
+import 'package:chatbot_mutiple_mobile/models/message.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
+import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
+import 'package:chatbot_mutiple_mobile/repositories/conversation_repository.dart';
+import 'package:chatbot_mutiple_mobile/repositories/inbox_repository.dart';
+import 'package:chatbot_mutiple_mobile/repositories/outbox.dart';
+import 'package:chatbot_mutiple_mobile/repositories/session_store.dart';
+import 'package:flutter/foundation.dart';
+
+import 'fake_clock.dart';
+import 'fixtures.dart';
+
+class FakeAuthRepository extends ChangeNotifier implements AuthRepository {
+  FakeAuthRepository([this._state = const SessionRestoring()]);
+
+  /// Đang đăng nhập sẵn bằng [testUser].
+  FakeAuthRepository.signedIn({Set<String> permissions = manageAssigned})
+    : _state = SignedIn(testUser(permissions: permissions));
+
+  SessionState _state;
+  int _epoch = 0;
+
+  int restoreCalls = 0;
+  int refreshCalls = 0;
+  int signOutCalls = 0;
+  final List<({String email, String password})> signInCalls = [];
+
+  Future<void> Function() onRestore = () async {};
+  Future<void> Function() onRefresh = () async {};
+
+  /// Mặc định đăng nhập được bằng [testUser].
+  late Future<void> Function(String email, String password) onSignIn = (
+    _,
+    _,
+  ) async => emit(SignedIn(testUser()), newEpoch: true);
+  late Future<void> Function() onSignOut = () async =>
+      emit(const SignedOut(SignedOutReason.signedOut), newEpoch: true);
+
+  /// Đổi trạng thái và báo cho người nghe.
+  void emit(SessionState state, {bool newEpoch = false}) {
+    _state = state;
+    if (newEpoch) _epoch++;
+    notifyListeners();
+  }
+
+  @override
+  SessionState get state => _state;
+  @override
+  int get epoch => _epoch;
+
+  @override
+  Future<void> restore() {
+    restoreCalls++;
+    return onRestore();
+  }
+
+  @override
+  Future<void> signIn({required String email, required String password}) {
+    signInCalls.add((email: email, password: password));
+    return onSignIn(email, password);
+  }
+
+  @override
+  Future<void> refresh() {
+    refreshCalls++;
+    return onRefresh();
+  }
+
+  @override
+  Future<void> signOut() {
+    signOutCalls++;
+    return onSignOut();
+  }
+}
+
+class FakeSessionStore implements SessionStore {
+  FakeSessionStore([this.session]);
+
+  StoredSession? session;
+  int reads = 0;
+  int writes = 0;
+  int clears = 0;
+
+  /// Khác null thì lệnh tương ứng ném lỗi này.
+  Object? readError;
+  Object? writeError;
+  Object? clearError;
+
+  /// Chạy trước khi ghi; dùng để giữ lệnh ghi lại giữa chừng.
+  Future<void> Function() beforeWrite = () async {};
+
+  @override
+  Future<StoredSession?> read() async {
+    reads++;
+    if (readError case final error?) throw error;
+    return session;
+  }
+
+  @override
+  Future<void> write(StoredSession session) async {
+    writes++;
+    await beforeWrite();
+    if (writeError case final error?) throw error;
+    this.session = session;
+  }
+
+  @override
+  Future<void> clear() async {
+    clears++;
+    if (clearError case final error?) throw error;
+    session = null;
+  }
+}
+
+typedef PageCall = ({InboxQuery query, int skip, int limit});
+
+class FakeInboxRepository implements InboxRepository {
+  /// Dữ liệu mặc định, cắt theo skip và limit; không lọc theo query.
+  List<ConversationSummary> rows = [];
+  InboxCounts counts = const InboxCounts(
+    open: 0,
+    waitingForHuman: 0,
+    assignedToMe: 0,
+    aiHandling: 0,
+    negative: 0,
+    resolvedByAiToday: 0,
+    mentions: 0,
+    snoozed: 0,
+  );
+
+  final List<PageCall> pageCalls = [];
+  final List<DateTime> countCalls = [];
+
+  late Future<List<ConversationSummary>> Function(PageCall call) onFetchPage = (
+    call,
+  ) async => rows.skip(call.skip).take(call.limit).toList();
+  late Future<InboxCounts> Function() onFetchCounts = () async => counts;
+
+  @override
+  Future<List<ConversationSummary>> fetchPage(
+    InboxQuery query, {
+    int skip = 0,
+    int limit = InboxRepository.pageSize,
+  }) {
+    final call = (query: query, skip: skip, limit: limit);
+    pageCalls.add(call);
+    return onFetchPage(call);
+  }
+
+  @override
+  Future<InboxCounts> fetchCounts({required DateTime todayStart}) {
+    countCalls.add(todayStart);
+    return onFetchCounts();
+  }
+}
+
+typedef SendCall = ({String sessionId, String clientId, String text});
+
+class FakeConversationRepository implements ConversationRepository {
+  FakeConversationRepository([ConversationDetail? detail])
+    : detail = detail ?? testDetail();
+
+  /// Kết quả mặc định của mọi lệnh trả chi tiết.
+  ConversationDetail detail;
+
+  /// Tên lệnh theo thứ tự gọi: fetch, takeOver, release, close, reopen, send.
+  final List<String> calls = [];
+  final List<SendCall> sendCalls = [];
+  bool? lastRequestRating;
+
+  late Future<ConversationDetail> Function(String sessionId) onFetch = (
+    _,
+  ) async => detail;
+  late Future<ConversationDetail> Function(String sessionId) onTakeOver = (
+    _,
+  ) async => detail;
+  late Future<ConversationDetail> Function(String sessionId) onRelease = (
+    _,
+  ) async => detail;
+  late Future<ConversationDetail> Function(String sessionId) onClose = (
+    _,
+  ) async => detail;
+  late Future<ConversationDetail> Function(String sessionId) onReopen = (
+    _,
+  ) async => detail;
+
+  /// Mặc định server nhận và trả lại đúng tin vừa gửi.
+  Future<ReplyResult> Function(SendCall call) onSend = (call) async =>
+      ReplyResult(
+        message: testMessage(
+          id: 102,
+          text: call.text,
+          type: MessageType.agent,
+          userId: myUserId,
+          clientId: call.clientId,
+        ),
+        canTemplate: false,
+      );
+
+  @override
+  Future<ConversationDetail> fetch(String sessionId) {
+    calls.add('fetch');
+    return onFetch(sessionId);
+  }
+
+  @override
+  Future<ConversationDetail> takeOver(
+    String sessionId, {
+    required String currentUserId,
+  }) {
+    calls.add('takeOver');
+    return onTakeOver(sessionId);
+  }
+
+  @override
+  Future<ConversationDetail> release(String sessionId) {
+    calls.add('release');
+    return onRelease(sessionId);
+  }
+
+  @override
+  Future<ConversationDetail> close(
+    String sessionId, {
+    bool requestRating = true,
+  }) {
+    calls.add('close');
+    lastRequestRating = requestRating;
+    return onClose(sessionId);
+  }
+
+  @override
+  Future<ConversationDetail> reopen(
+    String sessionId, {
+    required String currentUserId,
+  }) {
+    calls.add('reopen');
+    return onReopen(sessionId);
+  }
+
+  @override
+  Future<ReplyResult> sendMessage(
+    String sessionId, {
+    required String clientId,
+    required String text,
+  }) {
+    calls.add('send');
+    final call = (sessionId: sessionId, clientId: clientId, text: text);
+    sendCalls.add(call);
+    return onSend(call);
+  }
+}
+
+/// Chỉ ghi lại lệnh; test tự đặt trạng thái tin bằng [put].
+class FakeOutbox extends ChangeNotifier implements Outbox {
+  final List<OutgoingMessage> _messages = [];
+  final List<({String sessionId, String text})> sent = [];
+  final List<String> retried = [];
+  final List<String> discarded = [];
+  int reconcileCalls = 0;
+  int _nextId = 1;
+
+  /// Thêm tin, hoặc thay tin cùng `clientId`.
+  void put(OutgoingMessage message) {
+    final index = _messages.indexWhere((m) => m.clientId == message.clientId);
+    if (index < 0) {
+      _messages.add(message);
+    } else {
+      _messages[index] = message;
+    }
+    notifyListeners();
+  }
+
+  @override
+  List<OutgoingMessage> messagesFor(String sessionId) => [
+    for (final m in _messages)
+      if (m.sessionId == sessionId) m,
+  ];
+
+  /// Tạo tin đang gửi với `clientId` lần lượt là client-1, client-2...
+  @override
+  void send(String sessionId, String text) {
+    sent.add((sessionId: sessionId, text: text));
+    put(
+      OutgoingMessage(
+        clientId: 'client-${_nextId++}',
+        sessionId: sessionId,
+        text: text,
+        createdAt: testNow,
+      ),
+    );
+  }
+
+  @override
+  void retry(String clientId) => retried.add(clientId);
+
+  @override
+  void discard(String clientId) {
+    discarded.add(clientId);
+    _messages.removeWhere((m) => m.clientId == clientId);
+    notifyListeners();
+  }
+
+  @override
+  void reconcile(String sessionId, List<Message> serverMessages) {
+    reconcileCalls++;
+    final known = {for (final m in serverMessages) ?m.clientId};
+    final before = _messages.length;
+    _messages.removeWhere(
+      (m) => m.sessionId == sessionId && known.contains(m.clientId),
+    );
+    if (_messages.length != before) notifyListeners();
+  }
+}
+
+/// Bộ phụ thuộc toàn đồ giả; truyền phần nào thì dùng phần đó.
+AppDependencies fakeDependencies({
+  FakeAuthRepository? auth,
+  FakeInboxRepository? inbox,
+  FakeConversationRepository? conversations,
+  FakeOutbox? outbox,
+  FakeClock? clock,
+}) => AppDependencies(
+  auth: auth ?? FakeAuthRepository(),
+  inbox: inbox ?? FakeInboxRepository(),
+  conversations: conversations ?? FakeConversationRepository(),
+  outbox: outbox ?? FakeOutbox(),
+  clock: clock ?? FakeClock(),
+);

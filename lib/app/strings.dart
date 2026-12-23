@@ -1,0 +1,427 @@
+import '../models/conversation.dart';
+
+/// Toàn bộ chữ tiếng Việt của app, gom một chỗ để sau này dịch.
+abstract final class AppStrings {
+  static const appName = 'ChatBotMulti';
+
+  // Chung
+  static const retry = 'Thử lại';
+  static const cancel = 'Huỷ';
+  static const close = 'Đóng';
+  static const you = 'Bạn';
+  static const visitor = 'Khách';
+  static const aiAgent = 'Trợ lý AI';
+  static const loading = 'Đang tải…';
+  static const errorNetwork = 'Mất kết nối. Kiểm tra mạng rồi thử lại.';
+  static const errorUnknown = 'Đã xảy ra lỗi. Vui lòng thử lại.';
+
+  /// Đã có dữ liệu cũ trên màn hình.
+  static String offlineSince(DateTime loadedAt) =>
+      'Mất kết nối. Đang hiện dữ liệu lúc ${clockTime(loadedAt)}.';
+
+  // Màn hình cấu hình
+  static const configTitle = 'Chưa đặt địa chỉ máy chủ';
+  static const configBody =
+      'Bản cài này thiếu địa chỉ máy chủ hoặc địa chỉ không hợp lệ. '
+      'Hãy nhờ người phát hành app gửi bản cài khác.';
+  static const configHint =
+      'Khi build, thêm --dart-define=API_BASE_URL=https://ten-may-chu. '
+      'Chỉ ghi tên máy chủ, không thêm đường dẫn.';
+
+  // Đăng nhập
+  static const loginTitle = 'Chào mừng trở lại';
+  static const loginSubtitle = 'Đăng nhập để tiếp tục vào Hộp thư';
+  static const email = 'Email';
+  static const emailHint = 'email@vidu.com';
+  static const password = 'Mật khẩu';
+  static const showPassword = 'Hiện mật khẩu';
+  static const hidePassword = 'Ẩn mật khẩu';
+  static const signIn = 'Đăng nhập';
+  static const signingIn = 'Đang đăng nhập…';
+  static const forgotPassword = 'Quên mật khẩu? Hãy nhờ quản trị viên đặt lại.';
+  static const emailRequired = 'Hãy nhập email.';
+  static const passwordRequired = 'Hãy nhập mật khẩu.';
+  static const loginWrongCredentials = 'Email hoặc mật khẩu không đúng.';
+  static const loginTooMany = 'Thử sai nhiều lần. Đợi 1 phút rồi thử lại.';
+  static const loginServerError =
+      'Máy chủ đang gặp lỗi. Đợi một lát rồi thử lại.';
+  static const loginNetwork =
+      'Không kết nối được máy chủ, kiểm tra mạng rồi thử lại.';
+  static const loginForbidden =
+      'Tài khoản này không đăng nhập bằng mật khẩu được. '
+      'Hãy nhờ quản trị viên.';
+  static const sessionExpired =
+      'Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.';
+  static const signedOutLocallyOnly =
+      'Đã đăng xuất trên máy này, nhưng chưa báo được cho máy chủ.';
+
+  // Tài khoản và đăng xuất
+  static const account = 'Tài khoản';
+  static const signOut = 'Đăng xuất';
+  static const signOutTitle = 'Đăng xuất khỏi máy này?';
+  static const signOutBody =
+      'Tài khoản của bạn sẽ hiện ngoại tuyến, kể cả khi bản web đang mở.';
+  static const noAccess =
+      'Tài khoản của bạn không có quyền xem Hộp thư. '
+      'Hãy nhờ quản trị viên.';
+
+  // Hộp thư
+  static const inbox = 'Hộp thư';
+  static const sort = 'Sắp xếp';
+  static const sortNewest = 'Mới nhất';
+  static const sortWaitingLongest = 'Chờ lâu nhất';
+  static const views = 'Mục';
+  static const channels = 'Kênh';
+  static const quickViews = 'Lối tắt mục hay dùng';
+  static const quickWaiting = 'Chờ';
+  static const quickMine = 'Của bạn';
+  static const quickAll = 'Tất cả';
+  static const searchHint = 'Tìm tên khách, SĐT hoặc tin nhắn';
+  static const searchLabel = 'Tìm cuộc trò chuyện';
+  static const clearSearch = 'Xoá nội dung tìm';
+  static const conversationsLoading = 'Đang tải cuộc trò chuyện…';
+  static const loadingMore = 'Đang tải thêm…';
+  static const inboxLoadFailed = 'Không tải được cuộc trò chuyện.';
+  static const newUpdates = 'Có cập nhật mới';
+
+  static String withCount(String label, int count) => '$label ($count)';
+  static String searchEmpty(String query) =>
+      'Không có cuộc trò chuyện nào khớp với “$query”.';
+  static String waitingAnnounce(int count) =>
+      'Có $count khách đang chờ nhân viên';
+
+  static String sortLabel(InboxSort sort) => switch (sort) {
+    InboxSort.newest => sortNewest,
+    InboxSort.waitingLongest => sortWaitingLongest,
+  };
+
+  static String viewLabel(InboxView view) => switch (view) {
+    InboxView.mine => 'Hộp thư của bạn',
+    InboxView.mentions => 'Nhắc đến bạn',
+    InboxView.waiting => 'Chờ nhân viên',
+    InboxView.open => 'Tất cả đang mở',
+    InboxView.ai => 'AI đang xử lý',
+    InboxView.resolvedByAi => 'AI đã giải quyết',
+    InboxView.closed => 'Đã đóng',
+    InboxView.negative => 'Cảm xúc tiêu cực',
+    InboxView.snoozed => 'Đã hoãn',
+  };
+
+  static String viewEmpty(InboxView view) => switch (view) {
+    InboxView.mine => 'Chưa có gì được giao cho bạn.',
+    InboxView.mentions => 'Chưa ai nhắc đến bạn trong cuộc trò chuyện đang mở.',
+    InboxView.waiting => 'Không có ai đang chờ nhân viên.',
+    InboxView.open => 'Không có cuộc trò chuyện đang mở.',
+    InboxView.ai => 'AI không có cuộc trò chuyện nào đang diễn ra.',
+    InboxView.resolvedByAi => 'Hôm nay AI chưa giải quyết cuộc trò chuyện nào.',
+    InboxView.closed => 'Không có cuộc trò chuyện đã đóng.',
+    InboxView.negative => 'Hiện không có khách hàng không hài lòng.',
+    InboxView.snoozed => 'Không có cuộc trò chuyện nào đang hoãn.',
+  };
+
+  static String channelEmpty(String channel) =>
+      'Không có cuộc trò chuyện ${channelLabel(channel)} đang mở.';
+
+  /// Kênh lạ giữ tên gốc.
+  static String channelLabel(String channel) => switch (channel) {
+    '' || 'web' => 'Chat trên web',
+    'zalo_personal' => 'Zalo cá nhân',
+    'whatsapp' => 'WhatsApp',
+    'messenger' => 'Messenger',
+    'instagram' => 'Instagram',
+    'telegram' => 'Telegram',
+    'slack' => 'Slack',
+    'email' => 'Email',
+    'sms' => 'SMS',
+    'line' => 'LINE',
+    'shopify' => 'Shopify',
+    'api' => 'API',
+    _ => channel,
+  };
+
+  static String customerName(Customer customer) {
+    for (final name in [customer.fullName, customer.email, customer.phone]) {
+      if (name != null && name.trim().isNotEmpty) return name.trim();
+    }
+    return visitor;
+  }
+
+  // Chip trạng thái
+  static const chipClosed = 'Đã đóng';
+  static const chipPaused = 'AI đang tạm dừng';
+  static const chipSomeoneElse = 'Nhân viên khác';
+  static const chipImported = 'Đã nhập';
+  static const chipNegative = 'Tiêu cực';
+  static const chipUnknown = 'Chưa rõ trạng thái';
+
+  /// Chờ từ chừng này phút trở lên là lâu.
+  static const waitingLateMinutes = 8;
+
+  static String chipAi(String agent) => 'AI · $agent';
+  static String chipWaiting(DateTime since, DateTime now) {
+    final minutes = minutesSince(since, now);
+    final text = minutes < 1 ? 'Đang chờ' : 'Đang chờ ${elapsed(since, now)}';
+    return minutes >= waitingLateMinutes ? '$text · đã lâu' : text;
+  }
+
+  static String chipSnoozed(DateTime until, DateTime now) =>
+      'Đã hoãn · ${_snoozeTime(until, now)}';
+
+  /// Nhãn đọc cho cả dòng hội thoại.
+  static String conversationLabel({
+    required String name,
+    required String channel,
+    required String status,
+    required String time,
+    required String preview,
+  }) => [
+    'Cuộc trò chuyện với $name',
+    channel,
+    status,
+    time,
+    preview,
+  ].where((part) => part.isNotEmpty).join(', ');
+
+  // Chi tiết hội thoại
+  static const backToList = 'Quay lại danh sách trò chuyện';
+  static const toList = 'Về danh sách';
+  static const moreActions = 'Thêm thao tác';
+  static const refreshConversation = 'Làm mới cuộc trò chuyện';
+  static const messages = 'Tin nhắn';
+  static const conversationEmpty = 'Chưa có tin nhắn nào.';
+  static const conversationLoadFailed =
+      'Không mở được cuộc trò chuyện này. Kiểm tra mạng rồi thử lại.';
+  static const conversationGone =
+      'Cuộc trò chuyện này không còn hoặc bạn không có quyền xem.';
+  static const pickConversation = 'Chọn một cuộc trò chuyện để đọc tại đây.';
+  static const today = 'Hôm nay';
+  static const yesterday = 'Hôm qua';
+  static String scrollToLatest(int count) =>
+      count > 0 ? 'Xuống tin mới nhất, $count tin mới' : 'Xuống tin mới nhất';
+
+  // Tin nhắn
+  static const yourTeam = 'Nhóm của bạn';
+  static const colleague = 'Đồng nghiệp';
+  static const messageUnsupported = 'Tin này chưa xem được trên app.';
+  static const imageLoadFailed = 'Không tải được ảnh.';
+  static const zaloMediaMissing =
+      'Ảnh hoặc tin thoại: mở ứng dụng Zalo để xem.';
+  static const internalNote = 'Ghi chú nội bộ';
+  static const noteAuthorUnknown = 'Một đồng nghiệp';
+  static const handoverTitle = 'Tóm tắt chuyển giao';
+  static const sending = 'Đang gửi…';
+  static const statusSent = 'Đã gửi';
+  static const statusDelivered = 'Đã nhận';
+  static const statusRead = 'Đã xem';
+  static const notSent = 'Chưa gửi';
+  static const resend = 'Gửi lại';
+  static const compose = 'Soạn lại';
+  static const notDelivered = 'Không gửi được';
+  static const deliveryBlocked = 'Chưa gửi được: Meta đã chặn câu trả lời này';
+
+  static String aiMessageLabel(String agent) => '✦ $agent · AI';
+
+  static String noteAuthor(ConversationNote note) {
+    final agent = note.agentName?.trim() ?? '';
+    if (agent.isNotEmpty) return '$agent (AI)';
+    final user = note.userName?.trim() ?? '';
+    return user.isEmpty ? noteAuthorUnknown : user;
+  }
+
+  /// Lý do lạ hiện như server ghi.
+  static String transferReason(String reason) => switch (reason) {
+    'UNABLE_TO_ANSWER' => 'Không trả lời được',
+    'NEED_MORE_INFO' => 'Cần thêm thông tin',
+    'KNOWLEDGE_GAP' => 'Kho kiến thức không có câu trả lời',
+    'NEED_TO_CALL' => 'Muốn được gọi điện',
+    'NEED_TO_EMAIL' => 'Muốn nhận email',
+    'NEED_TO_MEET' => 'Muốn hẹn gặp',
+    'FRUSTRATED' => 'Khách hàng đang bực bội',
+    'REPEAT_INSTRUCTIONS' => 'Liên tục phải lặp lại',
+    'DIRECT_REQUEST' => 'Yêu cầu gặp nhân viên',
+    'HIGH_PRIORITY_ISSUE' => 'Vấn đề ưu tiên cao',
+    'COMPLIANCE_ISSUE' => 'Vấn đề tuân thủ',
+    _ => reason,
+  };
+
+  /// "850 byte", "12 KB", "1,2 MB".
+  static String fileSize(int bytes) {
+    if (bytes < 1024) return '$bytes byte';
+    var size = bytes / 1024;
+    var unit = 'KB';
+    if (size >= 1024) {
+      size /= 1024;
+      unit = 'MB';
+    }
+    final text = size
+        .toStringAsFixed(1)
+        .replaceFirst(RegExp(r'\.0$'), '')
+        .replaceFirst('.', ',');
+    return '$text $unit';
+  }
+
+  // Banner
+  static const bannerYou = 'Bạn đang xử lý cuộc trò chuyện này';
+  static const bannerNobody = 'Chưa ai tiếp nhận.';
+  static const bannerClosed = 'Cuộc trò chuyện này đã đóng';
+  static const bannerViewOnly =
+      'Tài khoản của bạn chỉ xem được cuộc trò chuyện này.';
+  static const bannerZaloPersonal =
+      'Zalo cá nhân: app chỉ xem được. Hãy trả lời trên bản web.';
+
+  static String bannerAi(String agent) =>
+      '$agent đang trả lời cuộc trò chuyện này';
+  static String bannerWaiting(String name, DateTime since, DateTime now) =>
+      '$name đã chờ ${waitDuration(minutesSince(since, now))}.';
+  static String bannerHandedOver(String agent) =>
+      '$agent đã chuyển giao cuộc trò chuyện này.';
+  static String bannerTeamAnswering(String channel) =>
+      'Nhóm của bạn đang trả lời từ ${channelLabel(channel)}.';
+  static String bannerPausedUntil(String agent, DateTime until, DateTime now) =>
+      '$agent tạm dừng đến ${pausedUntil(until, now)}.';
+  static String bannerPausedNoEnd(String agent) =>
+      '$agent tạm dừng cho đến khi bạn trả lại.';
+  static String bannerPausedWhileYou(String agent) =>
+      '$agent tạm dừng khi bạn đang xử lý cuộc trò chuyện này';
+  static String bannerColleague(String name) =>
+      '$name đang xử lý cuộc trò chuyện này';
+
+  // Thao tác
+  static const takeOver = 'Tiếp nhận';
+  static const release = 'Trả lại cho AI';
+  static const reopen = 'Mở lại';
+  static const closeConversation = 'Đóng cuộc trò chuyện';
+  static const takeOverTitle = 'Tiếp nhận cuộc trò chuyện này?';
+  static const closeTitle = 'Đóng cuộc trò chuyện này?';
+  static const takenOver = 'Đã tiếp nhận cuộc trò chuyện';
+  static const closed = 'Đã đóng cuộc trò chuyện';
+  static const reopened = 'Đã mở lại cuộc trò chuyện';
+  static String released(String agent) => 'Đã trả lại cho $agent';
+
+  /// [fromAi]: AI đang giữ. [canHandBack]: trợ lý còn bật AI.
+  static String takeOverBody({
+    required String agent,
+    required String name,
+    required bool fromAi,
+    required bool canHandBack,
+  }) => [
+    fromAi
+        ? '$agent ngừng trả lời và bạn sẽ trả lời $name thay thế.'
+        : 'Bạn sẽ trả lời $name.',
+    if (canHandBack) 'Bạn có thể trả lại cho AI bất cứ lúc nào.',
+  ].join(' ');
+
+  static String closeBody(String name, {required bool asksForRating}) =>
+      asksForRating
+      ? '$name sẽ được thông báo cuộc trò chuyện đã kết thúc '
+            'và được mời đánh giá.'
+      : '$name sẽ được thông báo cuộc trò chuyện đã kết thúc.';
+
+  // Lỗi thao tác
+  static const errorTaken = 'Đồng nghiệp vừa tiếp nhận cuộc trò chuyện này.';
+  static const errorNotHolder = 'Bạn không còn giữ cuộc trò chuyện này.';
+  static const errorAlreadyClosed = bannerClosed;
+  static const errorMessageRejected =
+      'Không gửi được tin này. Hãy kiểm tra rồi thử lại.';
+  static const errorCloseNotHolder =
+      'Chỉ người đang xử lý cuộc trò chuyện này mới đóng được';
+  static const errorCloseFailed =
+      'Chưa đóng được. Kiểm tra kết nối và thử lại.';
+  static const errorReleaseFailed = 'Chưa trả lại được cho AI.';
+  static const errorReopenFailed = 'Chưa mở lại được cuộc trò chuyện.';
+
+  // Ô soạn
+  static const composerLabel = 'Trả lời khách hàng';
+  static const composerHint = 'Nhập tin nhắn';
+  static const send = 'Gửi';
+  static const messageMaxLength = 20000;
+  static const messageCounterFrom = 19000;
+
+  // Thời gian. Luôn đổi sang giờ của máy trước khi hiện.
+  static int minutesSince(DateTime from, DateTime now) {
+    final minutes = now.difference(from).inMinutes;
+    return minutes < 0 ? 0 : minutes;
+  }
+
+  /// "vừa xong", "6 phút", "3 giờ", "2 ngày", từ 7 ngày "15 thg 12".
+  static String elapsed(DateTime from, DateTime now) {
+    final minutes = minutesSince(from, now);
+    if (minutes < 1) return 'vừa xong';
+    if (minutes < 60) return '$minutes phút';
+    final hours = minutes ~/ 60;
+    if (hours < 24) return '$hours giờ';
+    final days = hours ~/ 24;
+    return days < 7 ? '$days ngày' : _date(from.toLocal(), now.toLocal());
+  }
+
+  /// "6 phút", "2 giờ 5 phút"; ít nhất 1 phút.
+  static String waitDuration(int minutes) {
+    if (minutes < 60) return '${minutes < 1 ? 1 : minutes} phút';
+    final rest = minutes % 60;
+    final hours = '${minutes ~/ 60} giờ';
+    return rest == 0 ? hours : '$hours $rest phút';
+  }
+
+  /// "14:30".
+  static String clockTime(DateTime at) {
+    final local = at.toLocal();
+    return '${_two(local.hour)}:${_two(local.minute)}';
+  }
+
+  /// "Hôm nay", "Hôm qua", "Thứ Hai, 15 thg 12".
+  static String dayLabel(DateTime at, DateTime now) {
+    final day = at.toLocal();
+    final today = now.toLocal();
+    return switch (_daysBetween(day, today)) {
+      0 => AppStrings.today,
+      1 => yesterday,
+      _ => '${_weekdays[day.weekday - 1]}, ${_date(day, today)}',
+    };
+  }
+
+  /// "14:30", "14:30 ngày mai", "14:30, Thứ Hai, 15 thg 12".
+  static String pausedUntil(DateTime until, DateTime now) {
+    final day = until.toLocal();
+    final today = now.toLocal();
+    final time = clockTime(until);
+    return switch (_daysBetween(today, day)) {
+      0 => time,
+      1 => '$time ngày mai',
+      _ => '$time, ${_weekdays[day.weekday - 1]}, ${_date(day, today)}',
+    };
+  }
+
+  static const _weekdays = [
+    'Thứ Hai',
+    'Thứ Ba',
+    'Thứ Tư',
+    'Thứ Năm',
+    'Thứ Sáu',
+    'Thứ Bảy',
+    'Chủ Nhật',
+  ];
+
+  static String _snoozeTime(DateTime until, DateTime now) {
+    final day = until.toLocal();
+    final time = clockTime(until);
+    final days = _daysBetween(now.toLocal(), day);
+    if (days == 0) return time;
+    return days < 7
+        ? '$time ${_weekdays[day.weekday - 1]}'
+        : '$time, ${_date(day, now.toLocal())}';
+  }
+
+  static String _date(DateTime day, DateTime today) {
+    final text = '${day.day} thg ${day.month}';
+    return day.year == today.year ? text : '$text, ${day.year}';
+  }
+
+  /// Tính theo ngày lịch, không lệch khi đổi giờ mùa hè.
+  static int _daysBetween(DateTime from, DateTime to) => DateTime.utc(
+    to.year,
+    to.month,
+    to.day,
+  ).difference(DateTime.utc(from.year, from.month, from.day)).inDays;
+
+  static String _two(int value) => value.toString().padLeft(2, '0');
+}
