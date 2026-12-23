@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../models/message.dart';
-import '../../models/outgoing_image.dart';
+import '../../models/outgoing_attachment.dart';
 import 'conversation_view_model.dart';
 
 /// Ảnh trong khung cố định để cuộn không nhảy. Link ký tự mang quyền xem nên
@@ -60,11 +60,11 @@ class AttachmentImage extends StatelessWidget {
 
 /// Ảnh còn trong máy, chưa có bản trên server. Người gọi lo nhãn đọc.
 ///
-/// Cùng [OutgoingImage.bytes] thì dùng lại bản đã giải mã.
+/// Cùng [OutgoingAttachment.bytes] thì dùng lại bản đã giải mã.
 class MemoryPhoto extends StatelessWidget {
   const MemoryPhoto({super.key, required this.image, required this.size});
 
-  final OutgoingImage image;
+  final OutgoingAttachment image;
   final Size size;
 
   @override
@@ -200,9 +200,9 @@ class _ImageViewerState extends State<ImageViewer> {
 
 /// Tệp khác ảnh: chỉ hiện tên, không mở được.
 class AttachmentFile extends StatelessWidget {
-  const AttachmentFile(this.attachment, {super.key});
+  const AttachmentFile(this.label, {super.key});
 
-  final Attachment attachment;
+  final String label;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -211,10 +211,7 @@ class AttachmentFile extends StatelessWidget {
     spacing: AppSpacing.sm,
     children: [
       const Icon(Icons.insert_drive_file_outlined, size: 20),
-      Flexible(child: Text(fileLabel(attachment))),
+      Flexible(child: Text(label)),
     ],
   );
 }
-
-String fileLabel(Attachment attachment) =>
-    '${attachment.filename} (${AppStrings.fileSize(attachment.fileSize)})';

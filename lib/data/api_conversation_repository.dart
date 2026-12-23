@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import '../core/failure.dart';
 import '../models/conversation.dart';
 import '../models/message.dart';
-import '../models/outgoing_image.dart';
+import '../models/outgoing_attachment.dart';
 import '../repositories/conversation_repository.dart';
 import 'api_client.dart';
 import 'json_mappers.dart';
@@ -136,14 +136,15 @@ final class ApiConversationRepository implements ConversationRepository {
     String sessionId, {
     required String clientId,
     required String text,
-    List<OutgoingImage> images = const [],
+    List<OutgoingAttachment> attachments = const [],
   }) async => replyResultFromJson(
     await _api.postEncoded(
       _action(sessionId, 'messages'),
-      encode: () => encodeReply(text: text, clientId: clientId, images: images),
-      timeout: images.isEmpty
+      encode: () =>
+          encodeReply(text: text, clientId: clientId, attachments: attachments),
+      timeout: attachments.isEmpty
           ? ApiClient.customerSendTimeout
-          : ApiClient.imageSendTimeout,
+          : ApiClient.attachmentSendTimeout,
     ),
     resolveFile: _api.config.resolveFile,
   );

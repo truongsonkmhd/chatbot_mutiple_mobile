@@ -5,7 +5,7 @@ library;
 import 'package:chatbot_mutiple_mobile/app/dependencies.dart';
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/models/message.dart';
-import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/repositories/conversation_repository.dart';
@@ -179,8 +179,8 @@ class FakeConversationRepository implements ConversationRepository {
   final List<String> calls = [];
   final List<SendCall> sendCalls = [];
 
-  /// Ảnh của từng lệnh trong [sendCalls].
-  final List<List<OutgoingImage>> sentImages = [];
+  /// Đính kèm của từng lệnh trong [sendCalls].
+  final List<List<OutgoingAttachment>> sentAttachments = [];
   bool? lastRequestRating;
 
   late Future<ConversationDetail> Function(String sessionId) onFetch = (
@@ -278,10 +278,10 @@ class FakeConversationRepository implements ConversationRepository {
     String sessionId, {
     required String clientId,
     required String text,
-    List<OutgoingImage> images = const [],
+    List<OutgoingAttachment> attachments = const [],
   }) {
     calls.add('send');
-    sentImages.add(images);
+    sentAttachments.add(attachments);
     final call = (sessionId: sessionId, clientId: clientId, text: text);
     sendCalls.add(call);
     return onSend(call);
@@ -293,8 +293,9 @@ class FakeOutbox extends ChangeNotifier implements Outbox {
   final List<OutgoingMessage> _messages = [];
   final List<({String sessionId, String text})> sent = [];
 
-  /// Ảnh của từng lệnh trong [sent].
-  final List<List<OutgoingImage>> sentImages = [];
+  /// Đính kèm của từng lệnh trong [sent], và có tách tin chữ không.
+  final List<List<OutgoingAttachment>> sentAttachments = [];
+  final List<bool> sentApart = [];
   final List<String> retried = [];
   final List<String> discarded = [];
   int reconcileCalls = 0;
@@ -331,28 +332,30 @@ class FakeOutbox extends ChangeNotifier implements Outbox {
   void send(
     String sessionId,
     String text, {
-    List<OutgoingImage> images = const [],
+    List<OutgoingAttachment> attachments = const [],
+    bool textApart = false,
   }) {
+    sentApart.add(textApart);
     sent.add((sessionId: sessionId, text: text));
-    sentImages.add(images);
+    sentAttachments.add(attachments);
     put(
       OutgoingMessage(
         clientId: 'client-${_nextId++}',
         sessionId: sessionId,
         text: text,
         createdAt: testNow,
-        images: images,
+        attachments: attachments,
       ),
     );
   }
 
-  /// Ảnh trả về cho tin đã rời hàng chờ.
-  final Map<String, List<OutgoingImage>> keptImages = {};
+  /// Đính kèm trả về cho tin đã rời hàng chờ.
+  final Map<String, List<OutgoingAttachment>> keptAttachments = {};
 
   @override
-  List<OutgoingImage> imagesOf(String clientId) =>
-      _messages.where((m) => m.clientId == clientId).firstOrNull?.images ??
-      keptImages[clientId] ??
+  List<OutgoingAttachment> attachmentsOf(String clientId) =>
+      _messages.where((m) => m.clientId == clientId).firstOrNull?.attachments ??
+      keptAttachments[clientId] ??
       const [];
 
   @override
@@ -377,11 +380,14 @@ class FakeOutbox extends ChangeNotifier implements Outbox {
   }
 }
 
-/// Trả [next] ở mỗi lần chọn hoặc chụp, hoặc ném [error].
+/// Trả [next] ở mỗi lần chọn hoặc chụp, [nextFiles] khi chọn tệp, hoặc ném
+/// [error].
 class FakeImageLibrary implements ImageLibrary {
   PickedImages next = const PickedImages([]);
   ImagePickException? error;
   final List<int> pickLimits = [];
+  PickedFiles nextFiles = const PickedFiles([]);
+  final List<int> fileLimits = [];
   int captureCalls = 0;
 
   @override
@@ -396,6 +402,13 @@ class FakeImageLibrary implements ImageLibrary {
     captureCalls++;
     if (error case final error?) throw error;
     return next;
+  }
+
+  @override
+  Future<PickedFiles> pickFiles({required int limit}) async {
+    fileLimits.add(limit);
+    if (error case final error?) throw error;
+    return nextFiles;
   }
 }
 

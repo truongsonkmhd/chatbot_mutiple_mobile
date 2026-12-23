@@ -1,5 +1,5 @@
 import '../models/conversation.dart';
-import '../models/outgoing_image.dart';
+import '../models/outgoing_attachment.dart';
 
 /// Toàn bộ chữ tiếng Việt của app, gom một chỗ để sau này dịch.
 abstract final class AppStrings {
@@ -226,9 +226,9 @@ abstract final class AppStrings {
   static const discardBody =
       'Tin sẽ bị xoá khỏi máy. Nếu máy chủ đã nhận được thì tin vẫn hiện '
       'trong cuộc trò chuyện.';
-  static String discardBodyWithImages(int count) =>
-      'Tin và $count ảnh kèm theo sẽ bị xoá khỏi máy. Nếu máy chủ đã nhận '
-      'được thì tin vẫn hiện trong cuộc trò chuyện.';
+  static String discardBodyWith(List<OutgoingAttachment> attachments) =>
+      'Tin và ${attachmentCount(attachments)} kèm theo sẽ bị xoá khỏi máy. '
+      'Nếu máy chủ đã nhận được thì tin vẫn hiện trong cuộc trò chuyện.';
   static const movedToDraft =
       'Đã đưa tin về nháp. Nháp hiện lại khi bạn giữ cuộc trò chuyện này.';
   static const notDelivered = 'Không gửi được';
@@ -247,14 +247,18 @@ abstract final class AppStrings {
   static const errorNoteForbidden =
       'Bạn không có quyền ghi chú trong cuộc trò chuyện này.';
 
-  // Gửi ảnh
+  // Gửi ảnh và tệp
   static const addImage = 'Thêm ảnh';
+  static const addAttachment = 'Thêm ảnh hoặc tệp';
   static const fromLibrary = 'Chọn từ thư viện';
   static const fromCamera = 'Chụp ảnh';
+  static const fromFiles = 'Chọn tệp';
   static const imageLimitReached =
-      'Đã đủ ${OutgoingImage.maxPerMessage} ảnh cho một tin.';
-  static const imagesTrimmed =
-      'Mỗi tin tối đa ${OutgoingImage.maxPerMessage} ảnh nên một số ảnh '
+      'Đã đủ ${OutgoingAttachment.maxPerMessage} ảnh cho một tin.';
+  static const attachmentLimitReached =
+      'Đã đủ ${OutgoingAttachment.maxPerMessage} ảnh, tệp cho một tin.';
+  static const attachmentsTrimmed =
+      'Mỗi tin tối đa ${OutgoingAttachment.maxPerMessage} ảnh, tệp nên một số '
       'đã bị bỏ.';
   static const imagePermissionTitle = 'Chưa có quyền dùng ảnh';
   static const imagePermissionBody =
@@ -265,16 +269,80 @@ abstract final class AppStrings {
       'Mở ứng dụng Cài đặt của máy, tìm $appName trong danh sách ứng dụng, '
       'bật quyền Máy ảnh rồi quay lại đây thử lại.';
   static const processingImages = 'Đang xử lý ảnh…';
+  static const readingFiles = 'Đang đọc tệp…';
   static const imagesUnreadable =
       'Có ảnh không đọc được. Hãy chọn lại, bỏ ảnh đó ra.';
-  static const imagesGone = 'Ảnh không còn trong máy. Hãy chọn lại ảnh.';
+  static const filesUnreadable =
+      'Có tệp không đọc được. Hãy tải tệp về máy rồi chọn lại, hoặc bỏ tệp '
+      'đó ra.';
+  static const attachmentsGone =
+      'Ảnh hoặc tệp không còn trong máy. Hãy chọn lại.';
+  static const attachmentsUnsupported = 'Kênh này không nhận ảnh, tệp.';
+  static const _removeFiles = 'Kênh này chỉ nhận ảnh. Hãy bỏ tệp ra rồi gửi.';
+
+  /// Vì sao kênh không nhận [attachments]; null là nhận hết.
+  static String? unsupported(
+    List<OutgoingAttachment> attachments,
+    AttachmentSupport support,
+  ) => attachments.every(support.accepts)
+      ? null
+      : support == AttachmentSupport.none
+      ? '$attachmentsUnsupported Hãy bỏ ra rồi gửi.'
+      : _removeFiles;
+
+  static const heldBack = 'Tin này dừng lại vì ảnh, tệp gửi cùng bị lỗi.';
   static const understood = 'Đã hiểu';
   static const libraryUnavailable = 'Không mở được thư viện ảnh. Thử lại sau.';
   static const cameraUnavailable = 'Không mở được máy ảnh. Thử lại sau.';
+  static const filesUnavailable = 'Không mở được trình chọn tệp. Thử lại sau.';
   static String removeImage(int number) => 'Ảnh $number, bỏ';
   static String imageCount(int count) => '$count ảnh';
   static String imagesRejected(int count) =>
       'Đã bỏ $count ảnh vì quá nặng hoặc sai loại.';
+
+  /// "PDF · 1,2 MB".
+  static String fileInfo(OutgoingAttachment file) => [
+    file.filename.split('.').last.toUpperCase(),
+    fileSize(file.bytes.length),
+  ].join(' · ');
+  static String fileLabel(String name, int size) => '$name (${fileSize(size)})';
+  static String removeFile(OutgoingAttachment file) =>
+      'Tệp ${fileLabel(file.filename, file.bytes.length)}, bỏ';
+
+  /// "2 ảnh", "1 tệp", "2 ảnh và 1 tệp".
+  static String attachmentCount(List<OutgoingAttachment> attachments) {
+    final photos = attachments.where((a) => a.isImage).length;
+    final files = attachments.length - photos;
+    return [
+      if (photos > 0) imageCount(photos),
+      if (files > 0) '$files tệp',
+    ].join(' và ');
+  }
+
+  /// Nêu tên vài tệp đầu, còn lại chỉ đếm.
+  static String filesRejected(List<RejectedFile> files) {
+    const shown = 3;
+    return [
+      for (final (:name, :problem) in files.take(shown))
+        '${_shortName(name)}: ${_fileProblem(problem)}.',
+      if (files.length > shown)
+        'Và ${files.length - shown} tệp khác không thêm được.',
+    ].join(' ');
+  }
+
+  static String _shortName(String name) => name.runes.length <= 40
+      ? name
+      : '${String.fromCharCodes(name.runes.take(39))}…';
+
+  static String _fileProblem(FileProblem problem) => switch (problem) {
+    FileProblem.wrongType => 'chỉ gửi được PDF, Word, Excel, TXT và CSV',
+    FileProblem.tooLarge =>
+      'nặng quá ${fileSize(OutgoingAttachment.maxFileBytes)}',
+    FileProblem.empty => 'tệp rỗng',
+    FileProblem.unreadable => 'tệp hỏng hoặc không đúng loại',
+    FileProblem.overLimit =>
+      'đã đủ ${OutgoingAttachment.maxPerMessage} ảnh, tệp',
+  };
 
   static String aiMessageLabel(String agent) => '✦ $agent · AI';
 
@@ -383,6 +451,10 @@ abstract final class AppStrings {
   static const errorAlreadyClosed = bannerClosed;
   static const errorMessageRejected =
       'Không gửi được tin này. Hãy kiểm tra rồi thử lại.';
+  static const errorImageRejected =
+      'Máy chủ không nhận ảnh này. Hãy soạn lại, bỏ hoặc đổi ảnh.';
+  static const errorFileRejected =
+      'Máy chủ không nhận tệp này. Hãy soạn lại, bỏ hoặc đổi tệp.';
   static const errorCloseNotHolder =
       'Chỉ người đang xử lý cuộc trò chuyện này mới đóng được';
   static const errorCloseFailed =

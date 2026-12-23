@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/models/user.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,6 +15,45 @@ void main() {
     name: 'Bot',
     aiRepliesEnabled: false,
   );
+
+  group('đính kèm theo kênh', () {
+    OutgoingAttachment item(String contentType) => OutgoingAttachment(
+      bytes: Uint8List(1),
+      filename: 'x',
+      contentType: contentType,
+    );
+    final support = {
+      'web': (image: true, file: true, apart: false),
+      'messenger': (image: true, file: true, apart: true),
+      'instagram': (image: true, file: false, apart: true),
+      for (final channel in [
+        'whatsapp',
+        'telegram',
+        'slack',
+        'line',
+        'email',
+        'sms',
+        'shopify',
+        'api',
+        'zalo_personal',
+        'kenh-moi-la',
+        'Web',
+        '',
+      ])
+        channel: (image: false, file: false, apart: false),
+    };
+    for (final MapEntry(key: channel, value: expected) in support.entries) {
+      test('"$channel"', () {
+        final conversation = testSummary(channel: channel);
+        final accepts = conversation.attachmentSupport.accepts;
+        expect((
+          image: accepts(item('image/png')),
+          file: accepts(item('application/pdf')),
+          apart: conversation.sendsTextApart,
+        ), expected);
+      });
+    }
+  });
 
   group('handlerFor', () {
     ConversationHandler handler(Conversation c) =>

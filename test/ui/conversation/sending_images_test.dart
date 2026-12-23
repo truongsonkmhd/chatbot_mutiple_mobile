@@ -6,7 +6,7 @@ import 'package:chatbot_mutiple_mobile/app/strings.dart';
 import 'package:chatbot_mutiple_mobile/app/theme.dart';
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/models/message.dart';
-import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
@@ -22,7 +22,7 @@ import '../../support/fakes.dart';
 import '../../support/fixtures.dart';
 
 /// PNG 1x1. Mỗi ảnh một vùng nhớ riêng.
-OutgoingImage photo(int number) => OutgoingImage(
+OutgoingAttachment photo(int number) => OutgoingAttachment(
   bytes: base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwAD'
     'hgGAWjR9awAAAABJRU5ErkJggg==',
@@ -32,7 +32,7 @@ OutgoingImage photo(int number) => OutgoingImage(
 );
 
 /// Chỉ trả lời khi test hoàn tất [result].
-class _SlowLibrary implements ImageLibrary {
+class _SlowLibrary extends Fake implements ImageLibrary {
   final result = Completer<PickedImages>();
   int calls = 0;
 
@@ -101,8 +101,8 @@ void main() {
 
   final input = find.byType(TextField);
   final sendButton = find.byTooltip(AppStrings.send);
-  final addButton = find.byTooltip(AppStrings.addImage);
-  final fullButton = find.byTooltip(AppStrings.imageLimitReached);
+  final addButton = find.byTooltip(AppStrings.addAttachment);
+  final fullButton = find.byTooltip(AppStrings.attachmentLimitReached);
   Finder thumb(int number) => find.byWidgetPredicate(
     (widget) =>
         widget is Semantics &&
@@ -123,7 +123,7 @@ void main() {
 
   Future<void> add(
     WidgetTester tester,
-    List<OutgoingImage> images, {
+    List<OutgoingAttachment> images, {
     int rejected = 0,
     String source = AppStrings.fromLibrary,
   }) async {
@@ -137,14 +137,14 @@ void main() {
   OutgoingMessage message(
     OutgoingStatus status, {
     String text = '',
-    List<OutgoingImage>? images,
+    List<OutgoingAttachment>? images,
     AppFailure? failure,
   }) => OutgoingMessage(
     clientId: 'client-9',
     sessionId: sessionId,
     text: text,
     createdAt: testNow,
-    images: images ?? [photo(1), photo(2)],
+    attachments: images ?? [photo(1), photo(2)],
     status: status,
     failure: failure,
   );
@@ -170,7 +170,7 @@ void main() {
       await tester.tap(sendButton);
       await tester.pumpAndSettle();
       expect(outbox.sent, [(sessionId: sessionId, text: '')]);
-      expect(outbox.sentImages.single, [first, second]);
+      expect(outbox.sentAttachments.single, [first, second]);
       expect(thumb(1), findsNothing);
       expect(canSend(tester), isFalse);
     });
@@ -185,7 +185,7 @@ void main() {
       await tester.tap(sendButton);
       await tester.pumpAndSettle();
       expect(outbox.sent.single.text, 'Phòng đây ạ');
-      expect(outbox.sentImages.single, hasLength(1));
+      expect(outbox.sentAttachments.single, hasLength(1));
     });
 
     testWidgets('đủ 3 thì khoá và nói lý do; bỏ một ảnh thì mở lại', (
@@ -200,24 +200,24 @@ void main() {
         tester
             .widget<IconButton>(
               find.ancestor(
-                of: find.byIcon(Icons.add_photo_alternate_outlined),
+                of: find.byIcon(Icons.attach_file),
                 matching: find.byType(IconButton),
               ),
             )
             .onPressed,
         isNull,
       );
-      expect(find.text(AppStrings.imageLimitReached), findsOneWidget);
+      expect(find.text(AppStrings.attachmentLimitReached), findsOneWidget);
       expect(tester.getSize(thumb(1)).shortestSide, greaterThanOrEqualTo(48));
       expect(find.bySemanticsLabel('Ảnh 3, bỏ'), findsOneWidget);
 
       await tester.tap(find.bySemanticsLabel('Ảnh 1, bỏ'));
       await tester.pumpAndSettle();
-      expect(find.text(AppStrings.imageLimitReached), findsNothing);
+      expect(find.text(AppStrings.attachmentLimitReached), findsNothing);
       expect(addButton, findsOneWidget);
       await tester.tap(sendButton);
       await tester.pumpAndSettle();
-      expect(outbox.sentImages.single, images.sublist(1));
+      expect(outbox.sentAttachments.single, images.sublist(1));
       semantics.dispose();
     });
 
@@ -247,7 +247,7 @@ void main() {
       final press = tester
           .widget<IconButton>(
             find.ancestor(
-              of: find.byIcon(Icons.add_photo_alternate_outlined),
+              of: find.byIcon(Icons.attach_file),
               matching: find.byType(IconButton),
             ),
           )
@@ -289,7 +289,7 @@ void main() {
     testWidgets('không được trả lời thì không có nút thêm ảnh', (tester) async {
       repo.detail = testDetail(userId: colleagueId);
       await openScreen(tester);
-      expect(find.byIcon(Icons.add_photo_alternate_outlined), findsNothing);
+      expect(find.byIcon(Icons.attach_file), findsNothing);
     });
   });
 
@@ -607,11 +607,11 @@ void main() {
       await tester.tap(find.text(AppStrings.compose));
       await tester.pumpAndSettle();
       expect(draft(tester), 'Đang gõ\nTin cũ');
-      expect(find.text(AppStrings.imagesTrimmed), findsOneWidget);
+      expect(find.text(AppStrings.attachmentsTrimmed), findsOneWidget);
       expect(outbox.discarded, ['client-9']);
       await tester.tap(sendButton);
       await tester.pumpAndSettle();
-      expect(outbox.sentImages.single, [...waiting, returned.first]);
+      expect(outbox.sentAttachments.single, [...waiting, returned.first]);
     });
 
     testWidgets(
@@ -631,7 +631,7 @@ void main() {
         expect(draft(tester), 'Đang gõ');
         expect(thumb(2), findsOneWidget);
         expect(thumb(3), findsNothing);
-        expect(find.text(AppStrings.imagesTrimmed), findsNothing);
+        expect(find.text(AppStrings.attachmentsTrimmed), findsNothing);
         expect(outbox.discarded, isEmpty);
       },
     );
@@ -658,17 +658,17 @@ void main() {
       tester,
     ) async {
       final images = [photo(1), photo(2)];
-      outbox.keptImages['client-9'] = images;
+      outbox.keptAttachments['client-9'] = images;
       repo.detail = testDetail(userId: myUserId, messages: [rejected()]);
       await openScreen(tester);
       for (var i = 0; i < 2; i++) {
         await tester.tap(find.text(AppStrings.compose));
         await tester.pumpAndSettle();
       }
-      expect(find.text(AppStrings.imagesGone), findsNothing);
+      expect(find.text(AppStrings.attachmentsGone), findsNothing);
       await tester.tap(sendButton);
       await tester.pumpAndSettle();
-      expect(outbox.sentImages.single, images);
+      expect(outbox.sentAttachments.single, images);
     });
 
     testWidgets('bản server, ảnh không còn: trả chữ và báo', (tester) async {
@@ -680,7 +680,7 @@ void main() {
       await tester.tap(find.text(AppStrings.compose));
       await tester.pumpAndSettle();
       expect(draft(tester), 'Tin cũ');
-      expect(find.text(AppStrings.imagesGone), findsOneWidget);
+      expect(find.text(AppStrings.attachmentsGone), findsOneWidget);
       expect(thumb(1), findsNothing);
     });
 
@@ -738,7 +738,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(AppStrings.discard));
       await tester.pumpAndSettle();
-      expect(find.text(AppStrings.discardBodyWithImages(2)), findsOneWidget);
+      expect(
+        find.text(AppStrings.discardBodyWith([photo(1), photo(2)])),
+        findsOneWidget,
+      );
       await tester.tap(find.widgetWithText(FilledButton, AppStrings.discard));
       await tester.pumpAndSettle();
       expect(outbox.discarded, ['client-9']);

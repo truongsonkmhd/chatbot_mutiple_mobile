@@ -7,7 +7,7 @@ import '../../app/theme.dart';
 import '../../core/failure.dart';
 import '../../models/conversation.dart';
 import '../../models/message.dart';
-import '../../models/outgoing_image.dart';
+import '../../models/outgoing_attachment.dart';
 import '../../models/outgoing_message.dart';
 import '../common/failure_text.dart';
 import 'conversation_view_model.dart';
@@ -16,8 +16,8 @@ import 'thread_items.dart';
 
 typedef ComposeAgain = void Function(
   String text, {
-  List<OutgoingImage> images,
-  bool imagesGone,
+  List<OutgoingAttachment> attachments,
+  bool attachmentsGone,
   OutgoingMessage? discard,
 });
 
@@ -32,7 +32,7 @@ class ThreadItemView extends StatelessWidget {
     required this.imageOf,
     required this.onOpenImage,
     required this.onReloadImage,
-    required this.keptImages,
+    required this.keptAttachments,
     required this.canReply,
     required this.busy,
     required this.onResend,
@@ -48,8 +48,8 @@ class ThreadItemView extends StatelessWidget {
   final ValueChanged<Attachment> onOpenImage;
   final ValueChanged<Attachment> onReloadImage;
 
-  /// Ảnh còn trong máy của tin đã có trên server, theo client_id.
-  final List<OutgoingImage> Function(String clientId) keptImages;
+  /// Đính kèm còn trong máy của tin đã có trên server, theo client_id.
+  final List<OutgoingAttachment> Function(String clientId) keptAttachments;
 
   /// Mình đang giữ hội thoại và được trả lời.
   final bool canReply;
@@ -58,7 +58,8 @@ class ThreadItemView extends StatelessWidget {
   final bool busy;
   final ValueChanged<OutgoingMessage> onResend;
 
-  /// Đưa chữ và ảnh về nháp; kèm tin chưa lưu trên server để bỏ khỏi hàng gửi.
+  /// Đưa chữ và đính kèm về nháp; kèm tin chưa lưu trên server để bỏ khỏi hàng
+  /// gửi.
   final ComposeAgain onCompose;
   final ValueChanged<OutgoingMessage> onDiscard;
 
@@ -112,7 +113,7 @@ class ThreadItemView extends StatelessWidget {
     final empty =
         text.isEmpty && message.attachments.isEmpty && message.products.isEmpty;
     final undelivered = message.isUndelivered || message.isDeliveryBlocked;
-    final hasImage = message.attachments.any((a) => a.isImage);
+    final hasFiles = message.attachments.isNotEmpty;
     final mine =
         message.messageType == MessageType.agent && message.userId == myUserId;
     return _Bubble(
@@ -148,18 +149,18 @@ class ThreadItemView extends StatelessWidget {
           : const [],
       busy: busy,
       actions: [
-        if (undelivered && mine && canReply && (text.isNotEmpty || hasImage))
+        if (undelivered && mine && canReply && (text.isNotEmpty || hasFiles))
           (
             AppStrings.compose,
             () {
               final clientId = message.clientId;
-              final images = clientId == null
-                  ? const <OutgoingImage>[]
-                  : keptImages(clientId);
+              final kept = clientId == null
+                  ? const <OutgoingAttachment>[]
+                  : keptAttachments(clientId);
               onCompose(
                 text,
-                images: images,
-                imagesGone: hasImage && images.isEmpty,
+                attachments: kept,
+                attachmentsGone: hasFiles && kept.isEmpty,
               );
             },
           ),
@@ -175,7 +176,7 @@ class ThreadItemView extends StatelessWidget {
       label: AppStrings.you,
       speaker: AppStrings.you,
       text: outgoing.text,
-      photos: outgoing.images,
+      waiting: outgoing.attachments,
       imageOf: imageOf,
       onOpenImage: onOpenImage,
       onReloadImage: onReloadImage,
@@ -188,7 +189,8 @@ class ThreadItemView extends StatelessWidget {
         OutgoingStatus.sending || OutgoingStatus.sent => const [],
         OutgoingStatus.notSent => [
           AppStrings.notSent,
-          if (failure != null) _sendFailureText(failure),
+          if (outgoing.isHeldBack) AppStrings.heldBack,
+          if (failure != null) _sendFailureText(failure, outgoing.attachments),
         ],
         OutgoingStatus.undelivered => switch (outgoing.serverMessage) {
           Message(isDeliveryBlocked: true) => const [
@@ -203,7 +205,7 @@ class ThreadItemView extends StatelessWidget {
         OutgoingStatus.undelivered when canReply => [
           (
             AppStrings.compose,
-            () => onCompose(outgoing.text, images: outgoing.images),
+            () => onCompose(outgoing.text, attachments: outgoing.attachments),
           ),
         ],
         _ => const [],
@@ -215,7 +217,9 @@ class ThreadItemView extends StatelessWidget {
   /// soạn lại sẽ có client_id mới và khách có thể nhận hai tin.
   List<_BubbleAction> _unsentActions(OutgoingMessage outgoing) {
     final failure = outgoing.failure;
-    final rejected = failure is RejectedFailure && !outgoing.maybeDelivered;
+    final rejected =
+        (failure is RejectedFailure || outgoing.isHeldBack) &&
+        !outgoing.maybeDelivered;
     // Gửi lại y nguyên vẫn bị từ chối, phải sửa chữ.
     final mustEdit = failure is ValidationFailure;
     return [
@@ -225,7 +229,7 @@ class ThreadItemView extends StatelessWidget {
           AppStrings.compose,
           () => onCompose(
             outgoing.text,
-            images: outgoing.images,
+            attachments: outgoing.attachments,
             discard: outgoing,
           ),
         )
@@ -259,11 +263,20 @@ class ThreadItemView extends StatelessWidget {
     ?message?.undeliveredFix,
   ];
 
-  static String _sendFailureText(AppFailure failure) => switch (failure) {
+  static String _sendFailureText(
+    AppFailure failure,
+    List<OutgoingAttachment> attachments,
+  ) => switch (failure) {
     ForbiddenFailure() => AppStrings.errorNotHolder,
     ConflictFailure() => AppStrings.errorAlreadyClosed,
     ValidationFailure() =>
-      vietnameseDetail(failure) ?? AppStrings.errorMessageRejected,
+      vietnameseDetail(failure) ??
+          switch (attachments) {
+            [] => AppStrings.errorMessageRejected,
+            _ when attachments.every((a) => a.isImage) =>
+              AppStrings.errorImageRejected,
+            _ => AppStrings.errorFileRejected,
+          },
     _ => failureText(failure),
   };
 }
@@ -285,7 +298,7 @@ class _Bubble extends StatelessWidget {
     required this.busy,
     this.products = const [],
     this.attachments = const [],
-    this.photos = const [],
+    this.waiting = const [],
     this.problems = const [],
     this.actions = const [],
   });
@@ -299,8 +312,8 @@ class _Bubble extends StatelessWidget {
   final List<ProductLine> products;
   final List<Attachment> attachments;
 
-  /// Ảnh còn trong máy của tin chưa có trên server.
-  final List<OutgoingImage> photos;
+  /// Đính kèm còn trong máy của tin chưa có trên server.
+  final List<OutgoingAttachment> waiting;
   final ThreadImage Function(Attachment attachment) imageOf;
   final ValueChanged<Attachment> onOpenImage;
   final ValueChanged<Attachment> onReloadImage;
@@ -333,7 +346,14 @@ class _Bubble extends StatelessWidget {
       for (final product in products)
         [product.title, ?product.price].join(' · '),
     ];
-    final files = attachments.where((a) => !a.isImage);
+    final photos = waiting.where((a) => a.isImage);
+    final files = [
+      for (final file in attachments)
+        if (!file.isImage) AppStrings.fileLabel(file.filename, file.fileSize),
+      for (final file in waiting)
+        if (!file.isImage)
+          AppStrings.fileLabel(file.filename, file.bytes.length),
+    ];
     // Chỉ có ảnh thì không vẽ khung chữ rỗng.
     final imageOnly =
         text.isEmpty &&
@@ -351,7 +371,7 @@ class _Bubble extends StatelessWidget {
       speaker,
       text,
       ...productLines,
-      ...files.map(fileLabel),
+      ...files,
       if (photos.isNotEmpty) AppStrings.imageCount(photos.length),
       status,
       ...problems,

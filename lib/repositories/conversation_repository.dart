@@ -1,6 +1,6 @@
 import '../models/conversation.dart';
 import '../models/message.dart';
-import '../models/outgoing_image.dart';
+import '../models/outgoing_attachment.dart';
 
 /// Bốn thao tác đổi trạng thái tự đối chiếu bằng GET detail khi kết quả
 /// không rõ hoặc bị 400/409. Vẫn không đạt thì ném lỗi gốc.
@@ -35,6 +35,6 @@ abstract interface class ConversationRepository {
     String sessionId, {
     required String clientId,
     required String text,
-    List<OutgoingImage> images = const [],
+    List<OutgoingAttachment> attachments = const [],
   });
 }

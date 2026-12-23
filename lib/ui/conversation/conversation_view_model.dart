@@ -8,7 +8,7 @@ import '../../core/failure.dart';
 import '../../core/poller.dart';
 import '../../models/conversation.dart';
 import '../../models/message.dart';
-import '../../models/outgoing_image.dart';
+import '../../models/outgoing_attachment.dart';
 import '../../models/outgoing_message.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
@@ -192,17 +192,25 @@ class ConversationViewModel extends ChangeNotifier {
   }
 
   /// true nếu tin đã vào hàng gửi.
-  bool send(String text, {List<OutgoingImage> images = const []}) {
+  bool send(String text, {List<OutgoingAttachment> attachments = const []}) {
     final trimmed = text.trim();
+    final detail = _detail;
     if (_disposed ||
+        detail == null ||
         _running != null ||
         !actions.reply ||
-        (trimmed.isEmpty && images.isEmpty) ||
-        images.length > OutgoingImage.maxPerMessage ||
+        (trimmed.isEmpty && attachments.isEmpty) ||
+        attachments.length > OutgoingAttachment.maxPerMessage ||
+        !attachments.every(detail.attachmentSupport.accepts) ||
         trimmed.runes.length > AppStrings.messageMaxLength) {
       return false;
     }
-    _outbox.send(sessionId, trimmed, images: images);
+    _outbox.send(
+      sessionId,
+      trimmed,
+      attachments: attachments,
+      textApart: detail.sendsTextApart,
+    );
     return true;
   }
 

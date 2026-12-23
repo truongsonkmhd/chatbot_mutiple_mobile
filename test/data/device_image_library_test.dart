@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:chatbot_mutiple_mobile/data/device_image_library.dart';
 import 'package:chatbot_mutiple_mobile/data/image_format.dart';
 import 'package:chatbot_mutiple_mobile/data/jpeg_metadata.dart';
-import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -236,12 +236,12 @@ void main() {
   });
 
   test('bỏ ảnh quá lớn, loại lạ, không đọc được; không tốn chỗ', () async {
-    final tooBig = TestFile(sized(OutgoingImage.maxBytes + 1));
+    final tooBig = TestFile(sized(OutgoingAttachment.maxImageBytes + 1));
     picker.files = [
       TestFile(heic),
       tooBig,
       TestFile(jpeg, error: PlatformException(code: 'x')),
-      TestFile(sized(OutgoingImage.maxBytes)),
+      TestFile(sized(OutgoingAttachment.maxImageBytes)),
       TestFile(gif),
     ];
     final picked = await library.pick(limit: 2);

@@ -151,25 +151,40 @@ final class QaServer {
   /// null khi mọi tệp đúng hợp đồng.
   static String? _badFiles(List<Object?> files) {
     if (files.length > 3) return 'too many files';
+    const ole = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+    const zip = [0x50, 0x4b, 3, 4];
+    const office = 'application/vnd.openxmlformats-officedocument';
     const kinds = {
       'image/jpeg': (['jpg', 'jpeg'], [0xff, 0xd8, 0xff], 0),
       'image/png': (['png'], [0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10], 0),
       'image/gif': (['gif'], [0x47, 0x49, 0x46, 0x38], 0),
       'image/webp': (['webp'], [0x57, 0x45, 0x42, 0x50], 8),
+      'application/pdf': (['pdf'], [0x25, 0x50, 0x44, 0x46], 0),
+      'application/msword': (['doc'], ole, 0),
+      'application/vnd.ms-excel': (['xls'], ole, 0),
+      '$office.wordprocessingml.document': (['docx'], zip, 0),
+      '$office.spreadsheetml.sheet': (['xlsx'], zip, 0),
+      'text/plain': (['txt'], <int>[], 0),
+      'text/csv': (['csv'], <int>[], 0),
     };
     for (final file in files.cast<QaRow>()) {
+      final image = '${file['content_type']}'.startsWith('image/');
+      final most = (image ? 5 : 10) * 1024 * 1024;
       final List<int> bytes;
       try {
         bytes = base64.decode(file['content']! as String);
       } on FormatException {
         return 'bad base64';
       }
-      if (bytes.isEmpty || bytes.length > 5 * 1024 * 1024) return 'bad size';
+      if (bytes.isEmpty || bytes.length > most) return 'bad size';
       if (file['size'] != bytes.length) return 'size mismatch';
       final kind = kinds[file['content_type']];
       if (kind == null) return 'bad type';
       final (extensions, magic, offset) = kind;
       final name = file['filename']! as String;
+      if (name.length > 255 || name.contains(RegExp(r'[/\\\x00-\x1f]'))) {
+        return 'bad name';
+      }
       if (!extensions.contains(name.split('.').last)) return 'bad extension';
       if (bytes.length < offset + magic.length) return 'bad magic';
       for (final (i, byte) in magic.indexed) {
@@ -177,6 +192,21 @@ final class QaServer {
       }
     }
     return null;
+  }
+
+  /// App phải tự biết kênh nào nhận gì.
+  void _checkChannel(String channel, String text, List<QaRow> files) {
+    if (files.isEmpty) return;
+    final others = files.any(
+      (file) => !'${file['content_type']}'.startsWith('image/'),
+    );
+    if (!const {'web', 'messenger', 'instagram'}.contains(channel) ||
+        channel == 'instagram' && others) {
+      violations.add('kênh $channel không nhận tệp này');
+    }
+    if (channel != 'web' && text.isNotEmpty) {
+      violations.add('kênh $channel phải nhận tệp và chữ thành hai tin');
+    }
   }
 
   /// Chữ đã thật sự tới khách.
@@ -288,6 +318,7 @@ final class QaServer {
           rejectedFiles.add(why);
           return refuse(422, why);
         }
+        _checkChannel('${row['channel']}', text, files.cast<QaRow>());
         final thread = messages[id] ??= [];
         final known = thread
             .where((m) => clientId != null && m['client_id'] == clientId)

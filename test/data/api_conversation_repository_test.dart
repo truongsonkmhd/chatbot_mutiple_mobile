@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/data/api_conversation_repository.dart';
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
-import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/repositories/conversation_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -428,11 +428,12 @@ void main() {
       expect(h.requests, hasLength(1));
     });
 
-    OutgoingImage image(String contentType, int size) => OutgoingImage(
-      bytes: Uint8List.fromList(List.generate(size, (i) => i % 256)),
-      filename: 'IMG_nha_rieng.HEIC',
-      contentType: contentType,
-    );
+    OutgoingAttachment image(String contentType, int size) =>
+        OutgoingAttachment(
+          bytes: Uint8List.fromList(List.generate(size, (i) => i % 256)),
+          filename: 'IMG_nha_rieng.HEIC',
+          contentType: contentType,
+        );
 
     // Ảnh lớn được mã hóa ở isolate khác.
     for (final size in [300, 400 * 1024]) {
@@ -447,7 +448,7 @@ void main() {
           sessionId,
           clientId: clientId,
           text: 'Phòng đây ạ',
-          images: images,
+          attachments: images,
         );
         final request = h.requests.single;
         expect(request.headers['Content-Type'], 'application/json');
@@ -471,6 +472,34 @@ void main() {
       });
     }
 
+    test('tệp giữ tên và loại, ảnh đánh số riêng', () async {
+      h.on(actionPath('messages'), (_) => reply(200, sendResponseJson));
+      await conversations.sendMessage(
+        sessionId,
+        clientId: clientId,
+        text: '',
+        attachments: [
+          OutgoingAttachment(
+            bytes: Uint8List(3),
+            filename: 'Báo giá tháng 1.pdf',
+            contentType: 'application/pdf',
+          ),
+          image('image/png', 5),
+        ],
+      );
+      final body = jsonDecode(utf8.decode(h.requests.single.bodyBytes));
+      expect(
+        [
+          for (final file in (body as Map)['files'] as List)
+            ((file as Map)['filename'], file['content_type'], file['size']),
+        ],
+        [
+          ('Báo giá tháng 1.pdf', 'application/pdf', 3),
+          ('anh-1.png', 'image/png', 5),
+        ],
+      );
+    });
+
     test('có ảnh thì 180 giây, chữ được rỗng', () async {
       h.on(actionPath('messages'), (_) => Completer<http.Response>().future);
       final result = expectLater(
@@ -478,7 +507,7 @@ void main() {
           sessionId,
           clientId: clientId,
           text: '',
-          images: [image('image/gif', 10)],
+          attachments: [image('image/gif', 10)],
         ),
         throwsA(isA<TimeoutFailure>()),
       );
@@ -498,7 +527,7 @@ void main() {
           sessionId,
           clientId: clientId,
           text: '',
-          images: [image('image/png', 400 * 1024)],
+          attachments: [image('image/png', 400 * 1024)],
         ),
         throwsA(isA<SessionChangedFailure>()),
       );
@@ -520,7 +549,7 @@ void main() {
         sessionId,
         clientId: clientId,
         text: '',
-        images: [image('image/png', 10)],
+        attachments: [image('image/png', 10)],
       );
       final bodies = [for (final r in h.sentTo(actionPath('messages'))) r.body];
       expect(bodies, hasLength(2));
@@ -532,6 +561,7 @@ void main() {
         (403, isA<ForbiddenFailure>()),
         (409, isA<ConflictFailure>()),
         (422, isA<ValidationFailure>()),
+        (413, isA<ValidationFailure>()),
         (500, isA<ServerFailure>()),
       ]) {
         h.on(actionPath('messages'), (_) => reply(status));

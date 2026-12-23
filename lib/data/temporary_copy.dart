@@ -1,8 +1,8 @@
 import 'dart:io';
 
-/// Xóa bản sao tạm mà trình chọn ảnh để lại trong thư mục tạm của app.
+/// Xóa bản sao tạm mà trình chọn ảnh hoặc tệp để lại trong thư mục tạm của app.
 ///
-/// Tệp ở mọi nơi khác có thể là ảnh gốc của người dùng: không đụng tới. Không
+/// Tệp ở mọi nơi khác có thể là bản gốc của người dùng: không đụng tới. Không
 /// xóa được thì thôi, hệ điều hành sẽ tự dọn.
 Future<void> deleteTemporaryCopy(String path) async {
   final file = File(path);
@@ -24,12 +24,12 @@ Future<void> deleteTemporaryCopy(String path) async {
   }
 }
 
-/// Những thứ trình chọn ảnh tự tạo trong thư mục tạm, để so trước và sau khi
-/// chọn; null khi không xem được.
+/// Những thứ trình chọn ảnh hoặc tệp tự tạo trong thư mục tạm, để so trước và
+/// sau khi chọn; null khi không xem được.
 ///
-/// Android chép mỗi ảnh vào `cache/<uuid>/` và không báo đường dẫn khi ảnh bị
-/// thu nhỏ. iOS ghi `image_picker_<uuid>-<số>.<đuôi>` và không báo gì khi cả
-/// lượt chọn hỏng.
+/// Android chép mỗi mục vào `cache/<uuid>/` và không báo đường dẫn khi ảnh bị
+/// thu nhỏ hoặc cả lượt chọn hỏng. iOS ghi ảnh thành
+/// `image_picker_<uuid>-<số>.<đuôi>` và không báo gì khi cả lượt chọn hỏng.
 Set<String>? listPickerCopies() {
   final cache = _androidCache();
   try {
