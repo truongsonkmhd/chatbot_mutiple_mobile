@@ -1,0 +1,206 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../app/config.dart';
+import '../core/clock.dart';
+import '../core/failure.dart';
+import 'api_auth_repository.dart';
+
+/// Gửi một request và đổi mọi lỗi sang [AppFailure]. Không biết gì về phiên.
+///
+/// Không giữ cookie, không theo chuyển hướng, không ghi log: header, nội dung
+/// và URL đều có thể chứa thông tin mật.
+final class ApiTransport {
+  const ApiTransport({
+    required this.config,
+    required this.client,
+    required this.clock,
+  });
+
+  final AppConfig config;
+  final http.Client client;
+  final Clock clock;
+
+  /// Trả phản hồi 2xx; mã khác thì ném lỗi. Quá [timeout] thì hủy kết nối.
+  /// Chỉ truyền một trong hai: [json] hoặc [form].
+  Future<http.Response> send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Map<String, String> headers = const {},
+    Object? json,
+    Map<String, String>? form,
+    required Duration timeout,
+  }) async {
+    assert(json == null || form == null);
+    final abort = Completer<void>();
+    final request =
+        http.AbortableRequest(
+            method,
+            config.api(path, query),
+            abortTrigger: abort.future,
+          )
+          ..followRedirects = false
+          ..headers['Accept'] = 'application/json'
+          ..headers.addAll(headers);
+    if (json != null) {
+      request
+        ..headers['Content-Type'] = 'application/json'
+        ..bodyBytes = utf8.encode(jsonEncode(json));
+    } else if (form != null) {
+      request.bodyFields = form;
+    }
+
+    // Đua với hẹn giờ vì lệnh hủy chưa có tác dụng khi còn đang nối mạng.
+    final expired = Completer<http.Response>();
+    final timer = clock.timer(timeout, () {
+      abort.complete();
+      expired.completeError(const TimeoutFailure());
+    });
+    final http.Response response;
+    try {
+      response = await Future.any([_exchange(request), expired.future]);
+    } on AppFailure {
+      rethrow;
+    } on Exception {
+      throw const NetworkFailure();
+    } finally {
+      timer.cancel();
+    }
+
+    final status = response.statusCode;
+    if (status >= 200 && status < 300) return response;
+    throw _failureFor(response);
+  }
+
+  Future<http.Response> _exchange(http.BaseRequest request) async =>
+      http.Response.fromStream(await client.send(request));
+
+  /// JSON luôn là UTF-8, kể cả khi server không ghi charset. Rỗng thì null.
+  static Object? decode(http.Response response) {
+    if (response.bodyBytes.isEmpty) return null;
+    try {
+      return jsonDecode(utf8.decode(response.bodyBytes));
+    } on FormatException {
+      throw const UnexpectedResponseFailure();
+    }
+  }
+
+  static AppFailure _failureFor(http.Response response) {
+    final status = response.statusCode;
+    if (status >= 500) return ServerFailure(status);
+    final detail = _detail(response);
+    return switch (status) {
+      400 => BadRequestFailure(detail),
+      401 => UnauthorizedFailure(detail),
+      403 => ForbiddenFailure(detail),
+      404 => NotFoundFailure(detail),
+      409 => ConflictFailure(detail),
+      422 => ValidationFailure(detail),
+      429 => RateLimitedFailure(detail),
+      _ => const UnexpectedResponseFailure(),
+    };
+  }
+
+  /// `detail` là chuỗi, hoặc mảng `{msg}` khi dữ liệu gửi lên không hợp lệ.
+  static String? _detail(http.Response response) {
+    final Object? body;
+    try {
+      body = decode(response);
+    } on UnexpectedResponseFailure {
+      return null;
+    }
+    if (body is! Map<String, Object?>) return null;
+    final text = switch (body['detail']) {
+      final String detail => detail,
+      final List<Object?> items => [
+        for (final item in items)
+          if (item case {'msg': final String message}) message,
+      ].join('\n'),
+      _ => '',
+    }.trim();
+    return text.isEmpty ? null : text;
+  }
+}
+
+/// Gọi API bằng phiên hiện tại; trả JSON đã giải mã, null khi thân rỗng.
+///
+/// Token bị từ chối thì làm mới rồi thử lại đúng một lần. Phiên đổi giữa
+/// chừng thì ném [SessionChangedFailure] thay cho mọi kết quả hay lỗi khác.
+final class ApiClient {
+  ApiClient({
+    required this.config,
+    required http.Client client,
+    required ApiAuthRepository auth,
+  }) : _auth = auth,
+       _transport = ApiTransport(
+         config: config,
+         client: client,
+         clock: auth.clock,
+       );
+
+  static const defaultTimeout = Duration(seconds: 15);
+
+  /// Cho thao tác gửi tới khách: gửi tin và đóng hội thoại.
+  static const customerSendTimeout = Duration(seconds: 60);
+
+  final AppConfig config;
+  final ApiAuthRepository _auth;
+  final ApiTransport _transport;
+
+  Future<Object?> get(
+    String path, {
+    Map<String, String>? query,
+    Duration timeout = defaultTimeout,
+  }) => _send('GET', path, query: query, timeout: timeout);
+
+  Future<Object?> post(
+    String path, {
+    Object? json,
+    Map<String, String>? form,
+    Duration timeout = defaultTimeout,
+  }) => _send('POST', path, json: json, form: form, timeout: timeout);
+
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Map<String, String>? query,
+    Object? json,
+    Map<String, String>? form,
+    required Duration timeout,
+  }) async {
+    final epoch = _auth.epoch;
+
+    Future<http.Response> attempt(String token) {
+      // Không gửi thao tác của phiên cũ bằng token của phiên mới.
+      if (_auth.epoch != epoch) throw const SessionChangedFailure();
+      return _transport.send(
+        method,
+        path,
+        query: query,
+        headers: {'Authorization': 'Bearer $token'},
+        json: json,
+        form: form,
+        timeout: timeout,
+      );
+    }
+
+    try {
+      final token = await _auth.accessToken();
+      http.Response response;
+      try {
+        response = await attempt(token);
+      } on UnauthorizedFailure {
+        if (_auth.epoch != epoch) throw const SessionChangedFailure();
+        response = await attempt(await _auth.replaceAccessToken(token));
+      }
+      if (_auth.epoch != epoch) throw const SessionChangedFailure();
+      return ApiTransport.decode(response);
+    } on AppFailure {
+      if (_auth.epoch != epoch) throw const SessionChangedFailure();
+      rethrow;
+    }
+  }
+}

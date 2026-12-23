@@ -13,6 +13,8 @@ abstract final class AppStrings {
   static const aiAgent = 'Trợ lý AI';
   static const loading = 'Đang tải…';
   static const errorNetwork = 'Mất kết nối. Kiểm tra mạng rồi thử lại.';
+  static const errorStorage =
+      'Máy này chưa lưu được phiên đăng nhập. Hãy mở khoá máy rồi thử lại.';
   static const errorUnknown = 'Đã xảy ra lỗi. Vui lòng thử lại.';
 
   /// Đã có dữ liệu cũ trên màn hình.
