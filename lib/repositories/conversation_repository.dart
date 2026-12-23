@@ -1,6 +1,7 @@
 import '../models/conversation.dart';
 import '../models/message.dart';
 import '../models/outgoing_image.dart';
+import '../models/user.dart';
 
 /// Bốn thao tác đổi trạng thái tự đối chiếu bằng GET detail khi kết quả
 /// không rõ hoặc bị 400/409. Vẫn không đạt thì ném lỗi gốc.
@@ -18,6 +19,19 @@ abstract interface class ConversationRepository {
   Future<ConversationDetail> reopen(
     String sessionId, {
     required String currentUserId,
+  });
+
+  /// Người trong tổ chức, gồm cả mình.
+  Future<List<Teammate>> teammates();
+
+  /// Giao hội thoại cho đồng nghiệp. Xong thì mình có thể không xem được nữa.
+  ///
+  /// Không tự gửi lại. Khi không rõ kết quả thì đọc lại: người nhận đang giữ
+  /// là xong; không thấy hội thoại cũng là xong, trừ khi [canViewAll].
+  Future<void> reassign(
+    String sessionId, {
+    required String toUserId,
+    required bool canViewAll,
   });
 
   /// Lưu ghi chú nội bộ rồi trả hội thoại đã có ghi chú đó.

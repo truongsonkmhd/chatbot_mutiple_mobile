@@ -214,6 +214,7 @@ final class ConversationActions {
     required this.release,
     required this.close,
     required this.reopen,
+    required this.assign,
   });
 
   factory ConversationActions.of(Conversation c, AppUser user, DateTime now) {
@@ -235,6 +236,12 @@ final class ConversationActions {
       release: allowed && c.aiAvailable && mayRelease,
       close: allowed && mine,
       reopen: allowed && closed,
+      // Zalo cá nhân cũng giao được: chỉ đổi người giữ, không gửi gì.
+      assign:
+          user.canManageChats &&
+          !closed &&
+          handler != ConversationHandler.unknown &&
+          (mine || c.userId == null || user.canManageAllChats),
     );
   }
 
@@ -243,6 +250,7 @@ final class ConversationActions {
   final bool release;
   final bool close;
   final bool reopen;
+  final bool assign;
 }
 
 enum InboxView {

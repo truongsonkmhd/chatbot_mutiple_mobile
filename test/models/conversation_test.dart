@@ -109,6 +109,7 @@ void main() {
         if (a.release) 'release',
         if (a.close) 'close',
         if (a.reopen) 'reopen',
+        if (a.assign) 'assign',
       };
     }
 
@@ -123,21 +124,21 @@ void main() {
       'zalo_personal': testSummary(channel: 'zalo_personal', userId: myUserId),
     };
     const manage = {
-      'ai': {'takeOver'},
-      'waiting': {'takeOver', 'release'},
-      'paused': {'takeOver', 'release'},
-      'me': {'reply', 'release', 'close'},
+      'ai': {'takeOver', 'assign'},
+      'waiting': {'takeOver', 'release', 'assign'},
+      'paused': {'takeOver', 'release', 'assign'},
+      'me': {'reply', 'release', 'close', 'assign'},
       'colleague': <String>{},
       'closed': {'reopen'},
       'unknown': <String>{},
-      'zalo_personal': <String>{},
+      'zalo_personal': {'assign'},
     };
 
     for (final MapEntry(key: name, value: conversation) in byState.entries) {
       test('$name: nút theo từng quyền', () {
         expect(actions(conversation, viewOnly), isEmpty);
         expect(actions(conversation, manageAssigned), manage[name]);
-        final all = name == 'colleague' ? {'release'} : manage[name];
+        final all = name == 'colleague' ? {'release', 'assign'} : manage[name];
         expect(actions(conversation, manageAll), all);
         expect(actions(conversation, const {'super_admin'}), all);
       });
@@ -169,6 +170,10 @@ void main() {
     expect(user(const {'super_admin'}).canViewChats, isTrue);
     expect(user(const {'manage_all_chats'}).canViewChats, isFalse);
     expect(user(manageAssigned).canManageAllChats, isFalse);
+    expect(user(manageAssigned).canViewAllChats, isFalse);
+    expect(user(const {'manage_all_chats'}).canViewAllChats, isFalse);
+    expect(user(manageAll).canViewAllChats, isTrue);
+    expect(user(const {'super_admin'}).canViewAllChats, isTrue);
   });
 
   test('tạm dừng không hạn và tên trợ lý', () {

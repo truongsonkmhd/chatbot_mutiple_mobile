@@ -16,7 +16,7 @@ import '../../repositories/conversation_repository.dart';
 import '../../repositories/outbox.dart';
 import '../common/failure_text.dart';
 
-enum ThreadAction { takeOver, release, close, reopen }
+enum ThreadAction { takeOver, release, close, reopen, assign }
 
 typedef ActionResult = ({bool succeeded, String message});
 
@@ -78,6 +78,9 @@ class ConversationViewModel extends ChangeNotifier {
   /// Đã báo lý do bị từ chối đóng; lượt tải kế không báo mất quyền giữ nữa.
   bool _holderNoticeMuted = false;
 
+  /// Người nhận của lần giao chưa rõ kết quả, tới lượt tải kế.
+  Teammate? _unsureAssignee;
+
   /// Link ký đổi theo từng lượt poll; giữ link đầu để ảnh không nháy.
   final Map<int, ThreadImage> _images = {};
 
@@ -93,6 +96,12 @@ class ConversationViewModel extends ChangeNotifier {
     ForbiddenFailure() || NotFoundFailure() || BadRequestFailure() => true,
     _ => false,
   };
+
+  /// Lần giao chưa rõ kết quả hoá ra đã xong: mình không còn được xem.
+  Teammate? get handedOverTo =>
+      _failure is NotFoundFailure && !(user?.canViewAllChats ?? false)
+      ? _unsureAssignee
+      : null;
 
   /// Thao tác đang chờ server; khác null thì mọi nút đều khoá.
   ThreadAction? get running => _running;
@@ -110,6 +119,7 @@ class ConversationViewModel extends ChangeNotifier {
       release: false,
       close: false,
       reopen: false,
+      assign: false,
     ),
   };
 
@@ -138,9 +148,9 @@ class ConversationViewModel extends ChangeNotifier {
 
   /// Vì sao chưa làm được [action]; null là làm được.
   ///
-  /// Đóng hoặc trả lại AI khi còn tin chưa gửi thì tin đó không gửi được nữa.
+  /// Thôi giữ hội thoại khi còn tin chưa gửi thì tin đó không gửi được nữa.
   String? blockedReason(ThreadAction action) {
-    if (action != ThreadAction.close && action != ThreadAction.release) {
+    if (action == ThreadAction.takeOver || action == ThreadAction.reopen) {
       return null;
     }
     final unsent = _outgoing.where(
@@ -220,8 +230,24 @@ class ConversationViewModel extends ChangeNotifier {
     if (waiting) _outbox.discard(message.clientId);
   }
 
-  /// null khi không có gì để báo.
-  Future<ActionResult?> perform(ThreadAction action) async {
+  /// Người giao được, người đang trực đứng trước.
+  Future<List<Teammate>> assignableTeammates() async {
+    final all = await _conversations.teammates();
+    final excluded = {user?.id, _detail?.userId};
+    final others = all.where((teammate) => !excluded.contains(teammate.id));
+    return [
+      ...others.where((teammate) => teammate.isOnline),
+      ...others.where((teammate) => !teammate.isOnline),
+    ];
+  }
+
+  /// null khi không có gì để báo. [assignee] chỉ dùng cho
+  /// [ThreadAction.assign]; giao xong thì màn này khoá luôn, chờ đóng.
+  Future<ActionResult?> perform(
+    ThreadAction action, {
+    Teammate? assignee,
+  }) async {
+    assert((action == ThreadAction.assign) == (assignee != null));
     final before = _detail;
     final user = this.user;
     if (_disposed || _running != null || before == null || user == null) {
@@ -233,7 +259,17 @@ class ConversationViewModel extends ChangeNotifier {
     _running = action;
     _syncPolling();
     _notify();
+    var handedOver = false;
     try {
+      if (assignee != null) {
+        await _conversations.reassign(
+          sessionId,
+          toUserId: assignee.id,
+          canViewAll: user.canViewAllChats,
+        );
+        handedOver = true;
+        return (succeeded: true, message: AppStrings.assigned(assignee.label));
+      }
       final after = await switch (action) {
         ThreadAction.takeOver => _conversations.takeOver(
           sessionId,
@@ -248,6 +284,7 @@ class ConversationViewModel extends ChangeNotifier {
           sessionId,
           currentUserId: user.id,
         ),
+        ThreadAction.assign => throw StateError('Thiếu người nhận'),
       };
       if (!_disposed) _accept(after);
       return (succeeded: true, message: _successText(action, before));
@@ -256,10 +293,15 @@ class ConversationViewModel extends ChangeNotifier {
     } catch (error) {
       _due = true;
       _holderNoticeMuted =
-          action == ThreadAction.close && error is ForbiddenFailure;
+          error is ForbiddenFailure &&
+          (action == ThreadAction.close || action == ThreadAction.assign);
+      if (error is! AppFailure || error.outcomeUnknown) {
+        _unsureAssignee = assignee;
+      }
       return (succeeded: false, message: _failureText(action, error));
     } finally {
-      _running = null;
+      // Tải lại lúc này chỉ ra 404, vì hội thoại đã thuộc người khác.
+      if (!handedOver) _running = null;
       _syncPolling();
       _notify();
     }
@@ -355,6 +397,7 @@ class ConversationViewModel extends ChangeNotifier {
         ThreadAction.release => AppStrings.released(before.agentLabel),
         ThreadAction.close => AppStrings.closed,
         ThreadAction.reopen => AppStrings.reopened,
+        ThreadAction.assign => AppStrings.errorUnknown,
       };
 
   // Repository đã đối chiếu 400/409 với server: tới đây là chưa đạt thật.
@@ -377,6 +420,15 @@ class ConversationViewModel extends ChangeNotifier {
           (BadRequestFailure() || ConflictFailure()),
     ) =>
       vietnameseDetail(failure) ?? AppStrings.errorReopenFailed,
+    (ThreadAction.assign, ForbiddenFailure()) =>
+      AppStrings.errorAssignForbidden,
+    (ThreadAction.assign, NotFoundFailure()) => AppStrings.errorAssignNotFound,
+    (ThreadAction.assign, final BadRequestFailure failure) =>
+      vietnameseDetail(failure) ?? AppStrings.errorAlreadyClosed,
+    // Lỗi lạ cũng có thể xảy ra sau khi server đã giao.
+    (ThreadAction.assign, final failure)
+        when failure is! AppFailure || failure.outcomeUnknown =>
+      AppStrings.assignOutcomeUnknown,
     (_, final AppFailure failure) => failureText(failure),
     _ => AppStrings.errorUnknown,
   };
@@ -405,6 +457,12 @@ class ConversationViewModel extends ChangeNotifier {
 
     final muted = _holderNoticeMuted;
     _holderNoticeMuted = false;
+    final assignee = _unsureAssignee;
+    _unsureAssignee = null;
+    if (assignee != null && data.userId == assignee.id) {
+      onNotice?.call(AppStrings.assigned(assignee.label));
+      return;
+    }
     final myId = user?.id;
     if (!muted &&
         before?.userId == myId &&

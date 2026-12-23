@@ -31,6 +31,7 @@ const qaRefresh = '/api/v1/users/refresh';
 const qaLogout = '/api/v1/users/logout';
 const qaRecent = '/api/v1/chats/recent';
 const qaCounts = '/api/v1/chats/counts';
+const qaTeammates = '/api/v1/users/teammates';
 
 typedef QaIntercept = FutureOr<http.Response?> Function(http.Request request);
 typedef QaRow = Map<String, Object?>;
@@ -126,8 +127,26 @@ final class QaServer {
     qaLogout => _logout(request),
     qaRecent => _recent(request),
     qaCounts => _counts(request),
+    qaTeammates => _teammates(request),
     final path => _conversation(request, path),
   };
+
+  /// Đồng nghiệp ngoài [an] và [binh]; không đăng nhập được.
+  final List<QaAccount> colleagues = [];
+
+  http.Response _teammates(http.Request request) {
+    if (sessionOf(request) == null) return json(401, {'detail': 'Expired'});
+    return json(200, [
+      for (final account in [an, binh, ...colleagues])
+        {
+          'id': account.id,
+          'full_name': account.name,
+          'email': account.email,
+          'profile_pic': null,
+          'is_online': account == binh,
+        },
+    ]);
+  }
 
   /// Tin và ghi chú đã lưu, theo session_id.
   final Map<String, List<QaRow>> messages = {};
@@ -264,6 +283,27 @@ final class QaServer {
           'handed_over_at': null,
           'ai_paused_until': null,
         });
+      case 'reassign':
+        final target = [an, binh, ...colleagues]
+            .where((a) => a.id == request.url.queryParameters['to_user_id'])
+            .firstOrNull;
+        if (request.body.isNotEmpty) return refuse(422, 'Unexpected body');
+        if (target == null) return refuse(404, 'User not found');
+        if (closed) return refuse(400, 'Chat is closed');
+        if (!mine && row['user_id'] != null && !manageAll) {
+          return refuse(403, 'Not yours');
+        }
+        row.addAll({
+          'user_id': target.id,
+          'user_name': target.name,
+          'status': 'open',
+        });
+        // Người giao mất quyền xem ngay, trừ khi được xem tất cả.
+        if (target != account &&
+            !account.permissions.contains('view_all_chats')) {
+          account.rows = [...account.rows]..remove(row);
+        }
+        if (!target.rows.contains(row)) target.rows = [...target.rows, row];
       case 'close':
         if (!mine) return refuse(403, 'Not yours');
         row['status'] = 'closed';

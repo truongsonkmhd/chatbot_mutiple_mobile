@@ -7,6 +7,7 @@ import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/models/message.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
+import 'package:chatbot_mutiple_mobile/models/user.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/repositories/conversation_repository.dart';
 import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
@@ -250,6 +251,31 @@ class FakeConversationRepository implements ConversationRepository {
   }) {
     calls.add('reopen');
     return onReopen(sessionId);
+  }
+
+  late Future<List<Teammate>> Function() onTeammates = () async => const [
+    Teammate(id: myUserId, email: 'nhanvien@example.com'),
+    Teammate(id: colleagueId, email: 'b@example.com', fullName: 'Nhân Viên B'),
+  ];
+
+  @override
+  Future<List<Teammate>> teammates() {
+    calls.add('teammates');
+    return onTeammates();
+  }
+
+  final List<({String toUserId, bool canViewAll})> reassignCalls = [];
+  Future<void> Function(String toUserId) onReassign = (_) async {};
+
+  @override
+  Future<void> reassign(
+    String sessionId, {
+    required String toUserId,
+    required bool canViewAll,
+  }) {
+    calls.add('reassign');
+    reassignCalls.add((toUserId: toUserId, canViewAll: canViewAll));
+    return onReassign(toUserId);
   }
 
   final List<({String body, String currentUserId, Set<int> knownNoteIds})>

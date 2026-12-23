@@ -374,6 +374,34 @@ abstract final class AppStrings {
             'và được mời đánh giá.'
       : '$name sẽ được thông báo cuộc trò chuyện đã kết thúc.';
 
+  // Giao cho đồng nghiệp
+  static const assign = 'Giao cho…';
+  static const assignButton = 'Giao';
+  static const assigning = 'Đang giao…';
+  static const assignSheetTitle = 'Giao cho đồng nghiệp';
+  static const teammateSearch = 'Tìm tên hoặc email';
+  static const teammateOnline = 'Đang trực';
+  static const teammatesLoading = 'Đang tải danh sách đồng nghiệp…';
+  static const teammatesLoadFailed =
+      'Không tải được danh sách đồng nghiệp. Vui lòng thử lại.';
+  static const teammatesEmpty = 'Chưa có đồng nghiệp nào khác để giao.';
+  static String teammatesNoMatch(String query) =>
+      'Không có đồng nghiệp nào khớp với “$query”.';
+  static String assignTitle(String name) =>
+      'Giao cuộc trò chuyện này cho $name?';
+  static const assignCustomerNotified =
+      'Khách có thể nhận tin báo người tiếp nhận.';
+  static const assignLosesAccess =
+      'Sau khi giao, bạn có thể không xem được cuộc trò chuyện này nữa.';
+  static String assigned(String name) => 'Đã giao cho $name';
+  static const assignOutcomeUnknown =
+      'Chưa rõ đã giao được chưa. Xem lại trước khi giao lại.';
+  static const errorAssignForbidden =
+      'Bạn không có quyền giao, hoặc đồng nghiệp khác đang giữ '
+      'cuộc trò chuyện này.';
+  static const errorAssignNotFound =
+      'Chưa giao được: đồng nghiệp hoặc cuộc trò chuyện này không còn.';
+
   // Lỗi thao tác
   static String errorUnsent(int count) =>
       'Còn $count tin chưa gửi. '

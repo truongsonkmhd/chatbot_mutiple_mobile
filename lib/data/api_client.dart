@@ -190,12 +190,14 @@ final class ApiClient {
 
   Future<Object?> post(
     String path, {
+    Map<String, String>? query,
     Object? json,
     Map<String, String>? form,
     Duration timeout = defaultTimeout,
   }) => _send(
     'POST',
     path,
+    query: query,
     json: json,
     form: form,
     timeout: timeout,

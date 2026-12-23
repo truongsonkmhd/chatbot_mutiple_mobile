@@ -10,6 +10,7 @@ import '../../models/conversation.dart';
 import '../../models/message.dart';
 import '../../models/outgoing_image.dart';
 import '../../models/outgoing_message.dart';
+import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/conversation_repository.dart';
 import '../../repositories/image_library.dart';
@@ -23,6 +24,7 @@ import 'conversation_view_model.dart';
 import 'message_attachments.dart';
 import 'message_bubble.dart';
 import 'note_sheet.dart';
+import 'teammate_sheet.dart';
 import 'thread_items.dart';
 import 'thread_notice.dart';
 
@@ -461,15 +463,57 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _confirming = true;
     final confirmed = await _confirm(action, detail);
     _confirming = false;
-    if (!confirmed || !mounted) return;
+    if (confirmed && mounted) await _perform(action);
+  }
 
+  Future<void> _assign() async {
+    if (_confirming) return;
+    if (_viewModel.blockedReason(ThreadAction.assign) case final reason?) {
+      _showMessage(reason);
+      return;
+    }
+    _confirming = true;
+    final epoch = widget.auth.epoch;
+    final to = await _askAssignee();
+    _confirming = false;
+    if (to == null || !mounted || widget.auth.epoch != epoch) return;
+    await _perform(ThreadAction.assign, assignee: to);
+  }
+
+  /// Chọn người rồi xác nhận; null là thôi.
+  Future<Teammate?> _askAssignee() async {
+    final to = await showTeammateSheet(
+      context,
+      load: _viewModel.assignableTeammates,
+    );
+    if (to == null || !mounted) return null;
+    // Có thể đã đổi trong lúc chọn.
+    final detail = _viewModel.detail;
+    if (detail == null) return null;
+    final body = [
+      if (detail.userId == null && !detail.isReadOnlyChannel)
+        AppStrings.assignCustomerNotified,
+      if (!(_viewModel.user?.canViewAllChats ?? false))
+        AppStrings.assignLosesAccess,
+    ];
+    final confirmed = await _ask(
+      title: AppStrings.assignTitle(to.label),
+      body: body.isEmpty ? null : body.join(' '),
+      button: AppStrings.assignButton,
+    );
+    return confirmed ? to : null;
+  }
+
+  Future<void> _perform(ThreadAction action, {Teammate? assignee}) async {
     // Người dùng có thể rời màn trước khi có kết quả.
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final route = ModalRoute.of(context);
-    final result = await _viewModel.perform(action);
+    final result = await _viewModel.perform(action, assignee: assignee);
     if (result == null) return;
-    final leave = result.succeeded && action == ThreadAction.close;
+    final leave =
+        result.succeeded &&
+        (action == ThreadAction.close || action == ThreadAction.assign);
     if (mounted && !leave) {
       _showMessage(result.message);
       return;
@@ -506,7 +550,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
         ),
         AppStrings.closeConversation,
       ),
-      ThreadAction.release || ThreadAction.reopen => (null, null, null),
+      ThreadAction.release ||
+      ThreadAction.reopen ||
+      ThreadAction.assign => (null, null, null),
     };
     if (title == null || body == null || button == null) return true;
     return _ask(title: title, body: body, button: button);
@@ -514,22 +560,29 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   Future<bool> _ask({
     required String title,
-    required String body,
+    required String? body,
     required String button,
   }) async {
+    // Chạm nhanh hai lần không được đóng luôn màn bên dưới.
+    void answer(BuildContext context, bool value) {
+      if (ModalRoute.of(context)?.isCurrent ?? false) {
+        Navigator.of(context).pop(value);
+      }
+    }
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
         title: Text(title),
-        content: Text(body),
+        content: body == null ? null : Text(body),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => answer(context, false),
             child: const Text(AppStrings.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => answer(context, true),
             child: Text(button),
           ),
         ],
@@ -618,6 +671,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
         if (c != null)
           PopupMenuButton<VoidCallback>(
             tooltip: AppStrings.moreActions,
+            icon: _viewModel.running == ThreadAction.assign
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: AppStrings.assigning,
+                    ),
+                  )
+                : null,
             onSelected: (run) => run(),
             itemBuilder: (context) => [
               PopupMenuItem(
@@ -629,6 +691,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   enabled: !busy,
                   value: () => unawaited(_writeNote()),
                   child: const Text(AppStrings.writeNote),
+                ),
+              if (actions.assign)
+                PopupMenuItem(
+                  enabled: !busy,
+                  value: () => unawaited(_assign()),
+                  child: const Text(AppStrings.assign),
                 ),
               if (releaseInMenu)
                 PopupMenuItem(
@@ -652,6 +720,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget _placeholder() {
     final loading = _viewModel.failure == null;
     final gone = _viewModel.gone;
+    final handedOverTo = _viewModel.handedOverTo;
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(AppSpacing.xl),
@@ -666,6 +735,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
               child: Text(
                 loading
                     ? AppStrings.conversationsLoading
+                    : handedOverTo != null
+                    ? AppStrings.assigned(handedOverTo.label)
                     : gone
                     ? AppStrings.conversationGone
                     : AppStrings.conversationLoadFailed,

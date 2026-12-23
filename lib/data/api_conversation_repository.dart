@@ -7,6 +7,7 @@ import '../core/failure.dart';
 import '../models/conversation.dart';
 import '../models/message.dart';
 import '../models/outgoing_image.dart';
+import '../models/user.dart';
 import '../repositories/conversation_repository.dart';
 import 'api_client.dart';
 import 'json_mappers.dart';
@@ -85,6 +86,42 @@ final class ApiConversationRepository implements ConversationRepository {
     'reopen',
     achieved: (detail) => _isHeldBy(detail, currentUserId),
   );
+
+  @override
+  Future<List<Teammate>> teammates() async => [
+    for (final item in jsonList(await _api.get('/users/teammates')))
+      ?teammateOrNull(item),
+  ];
+
+  @override
+  Future<void> reassign(
+    String sessionId, {
+    required String toUserId,
+    required bool canViewAll,
+  }) async {
+    try {
+      await _api.post(
+        _action(sessionId, 'reassign'),
+        query: {'to_user_id': toUserId},
+        // Khách có thể được báo người tiếp nhận.
+        timeout: ApiClient.customerSendTimeout,
+      );
+    } on AppFailure catch (failure) {
+      if (!failure.outcomeUnknown) rethrow;
+      final bool done;
+      try {
+        done = (await fetch(sessionId)).userId == toUserId;
+      } on SessionChangedFailure {
+        rethrow;
+      } on NotFoundFailure {
+        if (canViewAll) throw failure;
+        return;
+      } on AppFailure {
+        throw failure;
+      }
+      if (!done) rethrow;
+    }
+  }
 
   @override
   Future<ConversationDetail> addNote(

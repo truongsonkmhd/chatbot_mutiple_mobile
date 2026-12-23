@@ -7,6 +7,7 @@ import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/models/message.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
+import 'package:chatbot_mutiple_mobile/models/user.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/conversation_drafts.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/conversation_view_model.dart';
@@ -82,6 +83,185 @@ void main() {
     await poll();
     expect(changes, 2);
     vm.dispose();
+  });
+
+  group('giao người', () {
+    const binh = Teammate(
+      id: colleagueId,
+      email: 'b@example.com',
+      fullName: 'Bình',
+    );
+    final assigned = AppStrings.assigned('Bình');
+    final theirs = testDetail(userId: colleagueId, userName: 'Bình');
+    Future<ActionResult?> assign() =>
+        vm.perform(ThreadAction.assign, assignee: binh);
+
+    test('danh sách bỏ mình và người đang giữ, đang trực đứng trước', () async {
+      auth.emit(SignedIn(testUser(permissions: manageAll)));
+      repo
+        ..detail = theirs
+        ..onTeammates = () async => const [
+          Teammate(id: 'c', email: 'c@example.com'),
+          Teammate(id: myUserId, email: 'a@example.com', isOnline: true),
+          binh,
+          Teammate(id: 'd', email: 'd@example.com'),
+          Teammate(id: 'e', email: 'e@example.com', isOnline: true),
+        ];
+      await start();
+      final others = await vm.assignableTeammates();
+      expect([for (final t in others) t.id], ['e', 'c', 'd']);
+      vm.dispose();
+    });
+
+    test('xong thì ngừng tải hẳn, khoá màn, không báo mất quyền giữ', () async {
+      await start();
+      final gate = Completer<void>();
+      repo
+        ..onReassign = ((_) => gate.future)
+        ..onFetch = (_) async => throw const NotFoundFailure();
+      final result = assign();
+      expect(vm.running, ThreadAction.assign);
+      expect(await assign(), isNull, reason: 'bấm hai lần');
+      gate.complete();
+      expect(await result, (succeeded: true, message: assigned));
+      vm
+        ..hide()
+        ..show()
+        ..reload();
+      await poll();
+      expect(repo.calls, ['fetch', 'reassign']);
+      expect(repo.reassignCalls.single, (
+        toUserId: colleagueId,
+        canViewAll: false,
+      ));
+      expect(vm.failure, isNull);
+      expect(vm.detail, isNotNull);
+      expect(vm.send('Chào'), isFalse);
+      expect(notices, isEmpty);
+      vm.dispose();
+    });
+
+    test('quyền xem tất cả được chuyển xuống repository', () async {
+      auth.emit(SignedIn(testUser(permissions: manageAll)));
+      await start();
+      await assign();
+      expect(repo.reassignCalls.single.canViewAll, isTrue);
+      vm.dispose();
+    });
+
+    for (final (error, message) in <(Object, String)>[
+      (const ForbiddenFailure('Denied'), AppStrings.errorAssignForbidden),
+      (const NotFoundFailure('Not found'), AppStrings.errorAssignNotFound),
+      (const BadRequestFailure('Closed'), AppStrings.errorAlreadyClosed),
+      (const BadRequestFailure('Đã đóng rồi'), 'Đã đóng rồi'),
+      (const RateLimitedFailure(), AppStrings.errorUnknown),
+      (const NetworkFailure(), AppStrings.assignOutcomeUnknown),
+      (const TimeoutFailure(), AppStrings.assignOutcomeUnknown),
+      (const ServerFailure(500), AppStrings.assignOutcomeUnknown),
+      (StateError('lạ'), AppStrings.assignOutcomeUnknown),
+    ]) {
+      test('lỗi $error: báo, mở khoá, tải lại, không giao lại', () async {
+        await start();
+        repo.onReassign = (_) async => throw error;
+        expect(await assign(), (succeeded: false, message: message));
+        await FakeClock.flush();
+        expect(vm.running, isNull);
+        expect(repo.calls, ['fetch', 'reassign', 'fetch']);
+        expect(notices, isEmpty);
+        vm.dispose();
+      });
+    }
+
+    test('403 vì đồng nghiệp vừa giữ: chỉ báo một lý do', () async {
+      await start();
+      repo
+        ..detail = theirs
+        ..onReassign = (_) async => throw const ForbiddenFailure();
+      await assign();
+      await FakeClock.flush();
+      expect(vm.detail?.userId, colleagueId);
+      expect(notices, isEmpty);
+      vm.dispose();
+    });
+
+    test('chưa rõ, sau đó thấy người nhận đang giữ: báo đã giao', () async {
+      await start();
+      repo
+        ..onReassign = ((_) async => throw const NetworkFailure())
+        ..onFetch = (_) async => throw const NetworkFailure();
+      await assign();
+      await FakeClock.flush();
+      expect(notices, isEmpty);
+      repo.onFetch = (_) async => theirs;
+      await poll();
+      expect(notices, [assigned]);
+      await poll();
+      expect(notices, hasLength(1));
+      vm.dispose();
+    });
+
+    test('chưa rõ, sau đó 404: đã giao, trừ khi xem được tất cả', () async {
+      await start();
+      repo
+        ..onReassign = ((_) async => throw const NetworkFailure())
+        ..onFetch = (_) async => throw const NotFoundFailure();
+      await assign();
+      await FakeClock.flush();
+      expect(vm.gone, isTrue);
+      expect(vm.handedOverTo, binh);
+      auth.emit(SignedIn(testUser(permissions: manageAll)));
+      expect(vm.handedOverTo, isNull);
+      vm.dispose();
+    });
+
+    test(
+      'chưa rõ nhưng mình vẫn giữ: 404 về sau không tính là đã giao',
+      () async {
+        await start();
+        repo.onReassign = (_) async => throw const NetworkFailure();
+        await assign();
+        await FakeClock.flush();
+        repo.onFetch = (_) async => throw const NotFoundFailure();
+        await poll();
+        expect(vm.gone, isTrue);
+        expect(vm.handedOverTo, isNull);
+        vm.dispose();
+      },
+    );
+
+    test('còn tin chưa gửi thì chặn', () async {
+      await start();
+      for (final status in [OutgoingStatus.sending, OutgoingStatus.notSent]) {
+        outbox.put(
+          OutgoingMessage(
+            clientId: 'client-9',
+            sessionId: sessionId,
+            text: 'x',
+            createdAt: testNow,
+            status: status,
+          ),
+        );
+        expect(await assign(), (
+          succeeded: false,
+          message: AppStrings.errorUnsent(1),
+        ));
+      }
+      expect(repo.reassignCalls, isEmpty);
+      vm.dispose();
+    });
+
+    test('đổi phiên hoặc bỏ màn khi đang giao', () async {
+      await start();
+      repo.onReassign = (_) async => throw const SessionChangedFailure();
+      expect(await assign(), isNull);
+      final gate = Completer<void>();
+      repo.onReassign = (_) => gate.future;
+      final result = assign();
+      vm.dispose();
+      gate.complete();
+      expect((await result)?.succeeded, isTrue);
+      expect(await assign(), isNull);
+    });
   });
 
   test('đang chờ: số phút tăng thì vẽ lại', () async {

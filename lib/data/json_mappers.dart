@@ -1,7 +1,7 @@
 /// Đổi JSON sang model. Trường bắt buộc thiếu hoặc sai kiểu thì ném
 /// [UnexpectedResponseFailure]; trường tùy chọn thiếu, null hoặc sai kiểu đều
-/// thành null; trường lạ được bỏ qua. Riêng dòng hộp thư, tin và ghi chú hỏng
-/// không làm hỏng cả danh sách.
+/// thành null; trường lạ được bỏ qua. Riêng dòng hộp thư, đồng nghiệp, tin và
+/// ghi chú hỏng không làm hỏng cả danh sách.
 library;
 
 import '../core/failure.dart';
@@ -67,6 +67,17 @@ JsonMap userToJson(AppUser user) => {
     ],
   },
 };
+
+/// null khi dòng hỏng.
+Teammate? teammateOrNull(Object? value) => _orNull(() {
+  final json = jsonObject(value);
+  return Teammate(
+    id: requiredId(json, 'id'),
+    email: requiredField<String>(json, 'email'),
+    fullName: _text(json, 'full_name'),
+    isOnline: optionalField<bool>(json, 'is_online') ?? false,
+  );
+});
 
 /// Phản hồi đăng nhập và làm mới; cũng đọc được bản đã lưu trên máy.
 StoredSession sessionFromJson(Object? value, {DateTime? accessExpiresAt}) {

@@ -209,6 +209,161 @@ void main() {
     expect((await late).status, ConversationStatus.closed);
   });
 
+  group('đồng nghiệp', () {
+    const path = '/api/v1/users/teammates';
+
+    test('đọc danh sách, bỏ dòng hỏng', () async {
+      h.on(
+        path,
+        (_) => reply(
+          200,
+          jsonEncode([
+            {
+              'id': myUserId,
+              'email': 'a@example.com',
+              'full_name': ' An ',
+              'profile_pic': null,
+              'is_online': true,
+            },
+            {'id': colleagueId, 'email': 'b@example.com', 'full_name': ' '},
+            {'id': '', 'email': 'c@example.com'},
+            {'id': 'd'},
+            null,
+          ]),
+        ),
+      );
+      final teammates = await conversations.teammates();
+      expect(h.requests.single.method, 'GET');
+      expect(
+        [for (final t in teammates) (t.id, t.label, t.email, t.isOnline)],
+        [
+          (myUserId, 'An', 'a@example.com', true),
+          (colleagueId, 'b@example.com', 'b@example.com', false),
+        ],
+      );
+    });
+
+    test('lỗi và phản hồi hỏng', () async {
+      for (final (handler, error) in <(Handler, Matcher)>[
+        ((_) => reply(403), isA<ForbiddenFailure>()),
+        ((_) => reply(500), isA<ServerFailure>()),
+        ((_) => reply(200, '{}'), isA<UnexpectedResponseFailure>()),
+        ((_) => reply(200), isA<UnexpectedResponseFailure>()),
+      ]) {
+        h.on(path, handler);
+        await expectLater(conversations.teammates(), throwsA(error));
+      }
+    });
+  });
+
+  group('giao người', () {
+    final path = actionPath('reassign');
+    Future<void> assign({bool canViewAll = false}) => conversations.reassign(
+      sessionId,
+      toUserId: colleagueId,
+      canViewAll: canViewAll,
+    );
+
+    test(
+      'một lệnh, người nhận trong query, không thân, không đọc lại',
+      () async {
+        h.on(path, (_) => reply(200, heldByOther));
+        await assign();
+        final request = h.requests.single;
+        expect(request.method, 'POST');
+        expect(request.url.queryParameters, {'to_user_id': colleagueId});
+        expect(request.bodyBytes, isEmpty);
+        expect(bearer(request), 'Bearer access-1');
+      },
+    );
+
+    final unclear = <String, Handler?>{
+      'mất mạng': null,
+      '502': (_) => reply(502),
+      'phản hồi hỏng': (_) => reply(200, '{'),
+    };
+    for (final MapEntry(key: name, value: handler) in unclear.entries) {
+      test('$name: đọc lại, không gửi lại', () async {
+        for (final (current, viewAll, done) in <(Handler?, bool, bool)>[
+          ((_) => reply(200, heldByOther), false, true),
+          ((_) => reply(200, heldByOther), true, true),
+          ((_) => reply(404), false, true),
+          ((_) => reply(404), true, false),
+          ((_) => reply(200, held), false, false),
+          ((_) => reply(200, free), true, false),
+          ((_) => reply(403), false, false),
+          ((_) => reply(500), false, false),
+          (null, false, false),
+        ]) {
+          h.requests.clear();
+          h.handlers.clear();
+          if (handler != null) h.on(path, handler);
+          if (current != null) h.on(detailPath, current);
+          await expectLater(
+            assign(canViewAll: viewAll),
+            done
+                ? completes
+                : throwsA(switch (name) {
+                    'mất mạng' => isA<NetworkFailure>(),
+                    '502' => isA<ServerFailure>().having(
+                      (f) => f.statusCode,
+                      'mã gốc',
+                      502,
+                    ),
+                    _ => isA<UnexpectedResponseFailure>(),
+                  }),
+          );
+          expect(h.sentTo(path), hasLength(1));
+          expect(h.sentTo(detailPath), hasLength(1));
+        }
+      });
+    }
+
+    test('bị từ chối: ném đúng lỗi, không đọc lại', () async {
+      for (final (status, error) in <(int, Matcher)>[
+        (400, isA<BadRequestFailure>()),
+        (403, isA<ForbiddenFailure>()),
+        (404, isA<NotFoundFailure>()),
+        (409, isA<ConflictFailure>()),
+        (422, isA<ValidationFailure>()),
+        (429, isA<RateLimitedFailure>()),
+      ]) {
+        h.on(path, (_) => reply(status, errorJson('x')));
+        await expectLater(assign(), throwsA(error));
+      }
+      expect(h.sentTo(detailPath), isEmpty);
+    });
+
+    test('quá 60 giây mới đọc lại', () async {
+      h.on(path, (_) => Completer<http.Response>().future);
+      h.on(detailPath, (_) => reply(404));
+      final result = assign();
+      await pumpEventQueue();
+      await h.clock.elapse(const Duration(seconds: 59));
+      expect(h.sentTo(detailPath), isEmpty);
+      await h.clock.elapse(const Duration(seconds: 1));
+      await result;
+    });
+
+    test('đăng xuất lúc đang giao hoặc đang đọc lại', () async {
+      for (final slow in [path, detailPath]) {
+        await h.signIn();
+        final pending = Completer<http.Response>();
+        h.on(path, (_) => reply(500));
+        h.on(detailPath, (_) => reply(404));
+        h.on(slow, (_) => pending.future);
+        final result = expectLater(
+          assign(),
+          throwsA(isA<SessionChangedFailure>()),
+        );
+        await pumpEventQueue();
+        await h.auth.signOut();
+        pending.complete(reply(404));
+        await result;
+      }
+    });
+  });
+
   group('ghi chú', () {
     final notesPath = actionPath('notes');
     Map<String, Object?> note(
