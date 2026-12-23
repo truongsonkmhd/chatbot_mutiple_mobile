@@ -7,8 +7,12 @@
 
 | ID | Luồng | Trạng thái | Bằng chứng | Bước kế tiếp |
 |---|---|---|---|---|
-| F001 | Đăng nhập, giữ phiên, đăng xuất | building | – | Dựng nền |
-| F002 | Hộp thư hội thoại | planned | – | Sau F001 |
-| F003 | Chi tiết hội thoại, tiếp nhận, trả lời, trả lại AI, đóng | planned | – | Sau F002 |
+| F001 | Đăng nhập, giữ phiên, đăng xuất | implemented | test tự động đạt với máy chủ giả; chưa chạy máy thật, máy chủ thật | Thử trên máy thật |
+| F002 | Hộp thư hội thoại | implemented | test tự động đạt với máy chủ giả; chưa chạy máy thật, máy chủ thật | Thử trên máy thật |
+| F003 | Chi tiết hội thoại, tiếp nhận, trả lời, trả lại AI, đóng | implemented | test tự động đạt với máy chủ giả; chưa chạy máy thật, máy chủ thật | Thử trên máy thật |
+
+Lần kiểm gần nhất (23/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 550/550 đạt.
+
+Chưa kiểm: thiết bị thật, máy chủ thật, bàn phím thật, TalkBack/VoiceOver, kho khoá của máy, tải ảnh thành công, hội thoại rất dài trên máy yếu. Bản phát hành chưa có khoá ký riêng.
 
 Để đợt sau: gửi ảnh/tệp, thông báo đẩy, đăng nhập SSO, viết ghi chú nội bộ, giao người, trả lời Zalo cá nhân, bố cục hai cột trên máy tính bảng.

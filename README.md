@@ -6,6 +6,14 @@ App Flutter (Android, iOS) của ChatBotMulti, chuyển dần từng luồng t�
 
 Kho này công khai. Không đưa mật khẩu, khoá API, khoá ký hay dữ liệu khách thật vào kho.
 
+## Chạy app
+
+```
+flutter pub get
+flutter run --dart-define=API_BASE_URL=https://ten-may-chu
+flutter test
+```
+
 ## Bộ điều phối chuyển web sang Flutter
 
 - 9 subagent `wm-*` trong `.claude/agents/`
