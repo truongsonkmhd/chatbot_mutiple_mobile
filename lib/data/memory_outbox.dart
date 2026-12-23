@@ -12,13 +12,17 @@ import '../repositories/auth_repository.dart';
 import '../repositories/conversation_repository.dart';
 import '../repositories/outbox.dart';
 
-/// Tin đang gửi, chỉ giữ trong bộ nhớ và chỉ của phiên đăng nhập hiện tại.
+/// Tin đang gửi, chỉ giữ trong bộ nhớ.
+///
+/// Phiên hết hạn thì tin chưa gửi được cất lại, đúng người đó đăng nhập mới
+/// hiện ra và chờ bấm gửi lại. Đăng xuất hoặc đổi người thì xóa.
 final class MemoryOutbox extends ChangeNotifier implements Outbox {
   MemoryOutbox({
     required this._conversations,
     required this._auth,
     required this._clock,
-  }) : _epoch = _auth.epoch {
+  }) : _epoch = _auth.epoch,
+       _userId = _signedInUserId(_auth) {
     _auth.addListener(_onAuthChanged);
   }
 
@@ -27,10 +31,16 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   final Clock _clock;
 
   int _epoch;
+
+  /// Chủ của [_messages], hoặc của [_kept] khi phiên đã hết hạn.
+  String? _userId;
   bool _disposed = false;
 
   /// Theo clientId, đúng thứ tự soạn.
   final Map<String, OutgoingMessage> _messages = {};
+
+  /// Tin chưa gửi của phiên vừa hết hạn; không hiện, không gửi.
+  List<OutgoingMessage> _kept = [];
 
   /// Mỗi hội thoại một hàng clientId chờ gửi; có hàng nghĩa là đang chạy.
   Map<String, Queue<String>> _queues = {};
@@ -40,6 +50,13 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
     for (final message in _messages.values)
       if (message.sessionId == sessionId) message,
   ];
+
+  @override
+  int get unsentCount => _messages.values.where(_isUnsent).length;
+
+  static bool _isUnsent(OutgoingMessage message) =>
+      message.status == OutgoingStatus.sending ||
+      message.status == OutgoingStatus.notSent;
 
   @override
   void send(String sessionId, String text) {
@@ -64,6 +81,8 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
         sessionId: message!.sessionId,
         text: message.text,
         createdAt: message.createdAt,
+        maybeDelivered:
+            message.maybeDelivered || message.failure is! RejectedFailure,
       ),
     );
   }
@@ -96,15 +115,55 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   }
 
   void _onAuthChanged() {
-    if (_auth.epoch == _epoch) return;
+    if (_auth.epoch == _epoch) {
+      // Mở lại phiên đã lưu: có người dùng mà epoch không đổi.
+      _userId ??= _signedInUserId(_auth);
+      return;
+    }
     _epoch = _auth.epoch;
-    final hadMessages = _messages.isNotEmpty;
+    final before = _messages.length;
+    final kept = switch (_auth.state) {
+      SignedOut(reason: SignedOutReason.expired) => [
+        ..._kept,
+        for (final message in _messages.values)
+          if (_isUnsent(message)) _interrupted(message),
+      ],
+      SignedIn(:final user) when user.id == _userId => _kept,
+      _ => <OutgoingMessage>[],
+    };
     _reset();
-    if (hadMessages) notifyListeners();
+    if (_signedInUserId(_auth) case final userId?) {
+      _userId = userId;
+      _messages.addAll({for (final message in kept) message.clientId: message});
+    } else {
+      _kept = kept;
+    }
+    if (before > 0 || _messages.isNotEmpty) notifyListeners();
   }
+
+  static String? _signedInUserId(AuthRepository auth) => switch (auth.state) {
+    SignedIn(:final user) => user.id,
+    _ => null,
+  };
+
+  /// Bản mới nên kết quả về muộn của lần gửi cũ không khớp nữa. Lần đó có thể
+  /// đã tới nơi: gửi lại phải cùng clientId, còn [reconcile] sẽ tự gỡ.
+  static OutgoingMessage _interrupted(OutgoingMessage message) =>
+      message.status == OutgoingStatus.notSent
+      ? message
+      : OutgoingMessage(
+          clientId: message.clientId,
+          sessionId: message.sessionId,
+          text: message.text,
+          createdAt: message.createdAt,
+          status: OutgoingStatus.notSent,
+          failure: const UnexpectedResponseFailure(),
+          maybeDelivered: true,
+        );
 
   void _reset() {
     _messages.clear();
+    _kept = [];
     for (final queue in _queues.values) {
       queue.clear();
     }
@@ -155,6 +214,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
       failure: failure,
       serverMessage: reply?.message,
       deliveryError: reply?.deliveryError,
+      maybeDelivered: message.maybeDelivered,
     );
 
     try {
@@ -163,8 +223,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
         clientId: message.clientId,
         text: message.text,
       );
-      // Gửi lại cùng client_id thì server không nhắc lại deliveryError;
-      // dấu vết chỉ còn trên chính tin đã lưu.
+      // Xét cả lỗi kèm phản hồi lẫn trạng thái trên chính tin.
       final undelivered =
           reply.deliveryError != null || reply.message.isUndelivered;
       return finish(

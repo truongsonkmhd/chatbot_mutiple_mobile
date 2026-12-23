@@ -134,6 +134,9 @@ class FakeInboxRepository implements InboxRepository {
     snoozed: 0,
   );
 
+  /// Số dòng hỏng cộng vào `rawCount` của mỗi trang.
+  int brokenRows = 0;
+
   final List<PageCall> pageCalls = [];
   final List<DateTime> countCalls = [];
 
@@ -143,14 +146,15 @@ class FakeInboxRepository implements InboxRepository {
   late Future<InboxCounts> Function() onFetchCounts = () async => counts;
 
   @override
-  Future<List<ConversationSummary>> fetchPage(
+  Future<InboxPage> fetchPage(
     InboxQuery query, {
     int skip = 0,
     int limit = InboxRepository.pageSize,
-  }) {
+  }) async {
     final call = (query: query, skip: skip, limit: limit);
     pageCalls.add(call);
-    return onFetchPage(call);
+    final rows = await onFetchPage(call);
+    return InboxPage(rows: rows, rawCount: rows.length + brokenRows);
   }
 
   @override
@@ -275,6 +279,15 @@ class FakeOutbox extends ChangeNotifier implements Outbox {
     }
     notifyListeners();
   }
+
+  @override
+  int get unsentCount => _messages
+      .where(
+        (m) =>
+            m.status == OutgoingStatus.sending ||
+            m.status == OutgoingStatus.notSent,
+      )
+      .length;
 
   @override
   List<OutgoingMessage> messagesFor(String sessionId) => [

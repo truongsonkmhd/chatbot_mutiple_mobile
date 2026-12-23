@@ -1,3 +1,7 @@
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show listEquals;
+
 import '../core/failure.dart';
 import '../models/conversation.dart';
 import '../models/message.dart';
@@ -6,13 +10,31 @@ import 'api_client.dart';
 import 'json_mappers.dart';
 
 final class ApiConversationRepository implements ConversationRepository {
-  const ApiConversationRepository(this._api);
+  ApiConversationRepository(this._api) {
+    _api.onSessionChanged(() => _last = null);
+  }
 
   final ApiClient _api;
 
+  /// Hội thoại đọc gần nhất. Phần lớn lượt làm mới nhận lại đúng nội dung cũ,
+  /// khi đó dùng lại, khỏi giải mã.
+  ({String sessionId, Uint8List body, ConversationDetail detail})? _last;
+
   @override
-  Future<ConversationDetail> fetch(String sessionId) async =>
-      _detail(await _api.get('/chats/${Uri.encodeComponent(sessionId)}'));
+  Future<ConversationDetail> fetch(String sessionId) async {
+    final body = await _api.getBytes(
+      '/chats/${Uri.encodeComponent(sessionId)}',
+    );
+    final last = _last;
+    if (last != null &&
+        last.sessionId == sessionId &&
+        listEquals(last.body, body)) {
+      return last.detail;
+    }
+    final detail = _detail(ApiTransport.decodeBytes(body));
+    _last = (sessionId: sessionId, body: body, detail: detail);
+    return detail;
+  }
 
   @override
   Future<ConversationDetail> takeOver(
@@ -28,7 +50,7 @@ final class ApiConversationRepository implements ConversationRepository {
   Future<ConversationDetail> release(String sessionId) => _change(
     sessionId,
     'release',
-    // Không ai giữ vẫn có thể là đang chờ nhân viên hoặc AI còn tạm dừng.
+    // Chỉ coi là xong khi AI thật sự đang trả lời.
     achieved: (detail) =>
         detail.status == ConversationStatus.open &&
         detail.userId == null &&
@@ -73,8 +95,7 @@ final class ApiConversationRepository implements ConversationRepository {
     resolveFile: _api.config.resolveFile,
   );
 
-  /// Lệnh gửi lại không an toàn, nên khi không rõ kết quả thì đọc lại hội
-  /// thoại và hỏi [achieved]. Không đạt thì ném lỗi gốc.
+  /// Không tự gửi lại lệnh. Khi không rõ kết quả thì đọc lại hội thoại và hỏi [achieved]. Không đạt thì ném lỗi gốc.
   Future<ConversationDetail> _change(
     String sessionId,
     String action, {

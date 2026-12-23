@@ -63,6 +63,8 @@ abstract final class AppStrings {
   static const signOutTitle = 'Đăng xuất khỏi máy này?';
   static const signOutBody =
       'Tài khoản của bạn sẽ hiện ngoại tuyến, kể cả khi bản web đang mở.';
+  static String signOutUnsent(int count) =>
+      'Còn $count tin chưa gửi. Đăng xuất sẽ làm mất các tin này.';
   static const noAccess =
       'Tài khoản của bạn không có quyền xem Hộp thư. '
       'Hãy nhờ quản trị viên.';
@@ -218,6 +220,13 @@ abstract final class AppStrings {
   static const notSent = 'Chưa gửi';
   static const resend = 'Gửi lại';
   static const compose = 'Soạn lại';
+  static const discard = 'Bỏ tin';
+  static const discardTitle = 'Bỏ tin chưa gửi này?';
+  static const discardBody =
+      'Tin sẽ bị xoá khỏi máy. Nếu máy chủ đã nhận được thì tin vẫn hiện '
+      'trong cuộc trò chuyện.';
+  static const movedToDraft =
+      'Đã đưa chữ về nháp. Nháp hiện lại khi bạn giữ cuộc trò chuyện này.';
   static const notDelivered = 'Không gửi được';
   static const deliveryBlocked = 'Chưa gửi được: Meta đã chặn câu trả lời này';
 
@@ -320,6 +329,9 @@ abstract final class AppStrings {
       : '$name sẽ được thông báo cuộc trò chuyện đã kết thúc.';
 
   // Lỗi thao tác
+  static String errorUnsent(int count) =>
+      'Còn $count tin chưa gửi. '
+      'Hãy đợi gửi xong, gửi lại hoặc bỏ tin trước.';
   static const errorTaken = 'Đồng nghiệp vừa tiếp nhận cuộc trò chuyện này.';
   static const errorNotHolder = 'Bạn không còn giữ cuộc trò chuyện này.';
   static const errorAlreadyClosed = bannerClosed;

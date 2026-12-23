@@ -142,6 +142,36 @@ void main() {
     vm.dispose();
   });
 
+  test(
+    'có dòng hỏng: còn trang và skip tính theo số dòng server trả',
+    () async {
+      inbox
+        ..rows = summaries(23)
+        ..brokenRows = 2;
+      await start();
+      expect(vm.rows, hasLength(23));
+      expect(vm.hasMore, isTrue);
+
+      inbox.onFetchPage = (_) async => summaries(3, from: 23);
+      await vm.loadMore();
+      expect(inbox.pageCalls.last.skip, 25);
+      expect(vm.rows, hasLength(26));
+      expect(vm.hasMore, isFalse);
+      vm.dispose();
+    },
+  );
+
+  test('403 khi tải thêm: xoá dữ liệu, báo không có quyền', () async {
+    inbox.rows = summaries(30);
+    await start();
+    inbox.onFetchPage = (_) async => throw const ForbiddenFailure();
+    await vm.loadMore();
+    expect(vm.problem, InboxProblem.denied);
+    expect(vm.rows, isNull);
+    expect(vm.counts, isNull);
+    vm.dispose();
+  });
+
   test('tải thêm lỗi: giữ dữ liệu, thử lại được', () async {
     inbox.rows = summaries(30);
     await start();

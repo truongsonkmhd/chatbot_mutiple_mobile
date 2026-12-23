@@ -40,6 +40,7 @@ Widget _inbox(
   inbox: dependencies.inbox,
   clock: dependencies.clock,
   onOpen: onOpen,
+  unsentCount: () => dependencies.outbox.unsentCount,
 );
 
 Widget _conversation(
@@ -116,6 +117,7 @@ class _ChatBotMultiAppState extends State<ChatBotMultiApp> {
       ),
       SignedIn(:final user) when !user.canViewChats => NoAccessScreen(
         auth: _auth,
+        unsentCount: () => widget.dependencies.outbox.unsentCount,
       ),
       SignedIn(:final user) => _InboxHost(
         dependencies: widget.dependencies,
@@ -240,14 +242,19 @@ class SplashScreen extends StatelessWidget {
 }
 
 class NoAccessScreen extends StatelessWidget {
-  const NoAccessScreen({super.key, required this.auth});
+  const NoAccessScreen({super.key, required this.auth, this.unsentCount});
   final AuthRepository auth;
+
+  /// Số tin sẽ mất nếu đăng xuất.
+  final int Function()? unsentCount;
 
   @override
   Widget build(BuildContext context) => _MessageScreen(
     body: AppStrings.noAccess,
     action: FilledButton(
-      onPressed: () => unawaited(confirmSignOut(context, auth)),
+      onPressed: () => unawaited(
+        confirmSignOut(context, auth, unsentCount: unsentCount?.call() ?? 0),
+      ),
       child: const Text(AppStrings.signOut),
     ),
   );
@@ -298,12 +305,24 @@ class _MessageScreen extends StatelessWidget {
 }
 
 /// Hỏi lại rồi đăng xuất. Dùng chung cho mọi nút "Đăng xuất".
-Future<void> confirmSignOut(BuildContext context, AuthRepository auth) async {
+///
+/// [unsentCount] là số tin chưa gửi sẽ mất; lớn hơn 0 thì có cảnh báo.
+Future<void> confirmSignOut(
+  BuildContext context,
+  AuthRepository auth, {
+  int unsentCount = 0,
+}) async {
   final confirmed = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
+      scrollable: true,
       title: const Text(AppStrings.signOutTitle),
-      content: const Text(AppStrings.signOutBody),
+      content: Text(
+        [
+          if (unsentCount > 0) AppStrings.signOutUnsent(unsentCount),
+          AppStrings.signOutBody,
+        ].join('\n\n'),
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),

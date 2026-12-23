@@ -69,6 +69,9 @@ class ConversationViewModel extends ChangeNotifier {
   List<OutgoingMessage> _outgoing = const [];
   Set<String> _rejected = const {};
 
+  /// Đã báo lý do bị từ chối đóng; lượt tải kế không báo mất quyền giữ nữa.
+  bool _holderNoticeMuted = false;
+
   /// Link ký đổi theo từng lượt poll; giữ link đầu để ảnh không nháy.
   final Map<int, ThreadImage> _images = {};
 
@@ -113,6 +116,31 @@ class ConversationViewModel extends ChangeNotifier {
   ThreadImage image(Attachment attachment) =>
       _images[attachment.id] ??
       (url: attachment.fileUrl, attempt: 0, reloading: false);
+
+  /// Link mới nhất server đã trả, cho lần mở ảnh mới.
+  Uri latestUrl(Attachment attachment) {
+    for (final message in _detail?.messages ?? const <Message>[]) {
+      for (final current in message.attachments) {
+        if (current.id == attachment.id) return current.fileUrl;
+      }
+    }
+    return attachment.fileUrl;
+  }
+
+  /// Vì sao chưa làm được [action]; null là làm được.
+  ///
+  /// Đóng hoặc trả lại AI khi còn tin chưa gửi thì tin đó không gửi được nữa.
+  String? blockedReason(ThreadAction action) {
+    if (action != ThreadAction.close && action != ThreadAction.release) {
+      return null;
+    }
+    final unsent = _outgoing.where(
+      (message) =>
+          message.status == OutgoingStatus.sending ||
+          message.status == OutgoingStatus.notSent,
+    );
+    return unsent.isEmpty ? null : AppStrings.errorUnsent(unsent.length);
+  }
 
   void start() => _syncPolling();
 
@@ -172,7 +200,15 @@ class ConversationViewModel extends ChangeNotifier {
     if (_running == null) _outbox.retry(message.clientId);
   }
 
-  void discard(OutgoingMessage message) => _outbox.discard(message.clientId);
+  /// Chỉ bỏ tin chưa gửi; tin vừa gửi xong trong lúc hỏi lại thì giữ.
+  void discard(OutgoingMessage message) {
+    final waiting = _outgoing.any(
+      (current) =>
+          current.clientId == message.clientId &&
+          current.status == OutgoingStatus.notSent,
+    );
+    if (waiting) _outbox.discard(message.clientId);
+  }
 
   /// null khi không có gì để báo.
   Future<ActionResult?> perform(ThreadAction action) async {
@@ -180,6 +216,9 @@ class ConversationViewModel extends ChangeNotifier {
     final user = this.user;
     if (_disposed || _running != null || before == null || user == null) {
       return null;
+    }
+    if (blockedReason(action) case final reason?) {
+      return (succeeded: false, message: reason);
     }
     _running = action;
     _syncPolling();
@@ -206,6 +245,8 @@ class ConversationViewModel extends ChangeNotifier {
       return null;
     } catch (error) {
       _due = true;
+      _holderNoticeMuted =
+          action == ThreadAction.close && error is ForbiddenFailure;
       return (succeeded: false, message: _failureText(action, error));
     } finally {
       _running = null;
@@ -268,8 +309,11 @@ class ConversationViewModel extends ChangeNotifier {
     _accept(data);
     if (recovered || imagesChanged || fingerprint != _fingerprint) _notify();
 
+    final muted = _holderNoticeMuted;
+    _holderNoticeMuted = false;
     final myId = user?.id;
-    if (before?.userId == myId &&
+    if (!muted &&
+        before?.userId == myId &&
         data.userId != myId &&
         myId != null &&
         data.status != ConversationStatus.closed) {

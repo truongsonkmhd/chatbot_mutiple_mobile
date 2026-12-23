@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -78,11 +79,14 @@ final class ApiTransport {
   Future<http.Response> _exchange(http.BaseRequest request) async =>
       http.Response.fromStream(await client.send(request));
 
-  /// JSON luôn là UTF-8, kể cả khi server không ghi charset. Rỗng thì null.
-  static Object? decode(http.Response response) {
-    if (response.bodyBytes.isEmpty) return null;
+  /// JSON luôn đọc theo UTF-8. Thân rỗng thì null.
+  static Object? decode(http.Response response) =>
+      decodeBytes(response.bodyBytes);
+
+  static Object? decodeBytes(Uint8List bytes) {
+    if (bytes.isEmpty) return null;
     try {
-      return jsonDecode(utf8.decode(response.bodyBytes));
+      return jsonDecode(utf8.decode(bytes));
     } on FormatException {
       throw const UnexpectedResponseFailure();
     }
@@ -104,7 +108,7 @@ final class ApiTransport {
     };
   }
 
-  /// `detail` là chuỗi, hoặc mảng `{msg}` khi dữ liệu gửi lên không hợp lệ.
+  /// Nhận `detail` là chuỗi hoặc mảng `{msg}`.
   static String? _detail(http.Response response) {
     final Object? body;
     try {
@@ -154,22 +158,54 @@ final class ApiClient {
     String path, {
     Map<String, String>? query,
     Duration timeout = defaultTimeout,
-  }) => _send('GET', path, query: query, timeout: timeout);
+  }) => _send(
+    'GET',
+    path,
+    query: query,
+    timeout: timeout,
+    read: ApiTransport.decode,
+  );
+
+  /// Như [get] nhưng trả thân chưa giải mã.
+  Future<Uint8List> getBytes(String path) => _send(
+    'GET',
+    path,
+    timeout: defaultTimeout,
+    read: (response) => response.bodyBytes,
+  );
+
+  /// Gọi [callback] mỗi khi phiên đổi, để bỏ dữ liệu của phiên cũ.
+  void onSessionChanged(void Function() callback) {
+    var epoch = _auth.epoch;
+    _auth.addListener(() {
+      if (_auth.epoch == epoch) return;
+      epoch = _auth.epoch;
+      callback();
+    });
+  }
 
   Future<Object?> post(
     String path, {
     Object? json,
     Map<String, String>? form,
     Duration timeout = defaultTimeout,
-  }) => _send('POST', path, json: json, form: form, timeout: timeout);
+  }) => _send(
+    'POST',
+    path,
+    json: json,
+    form: form,
+    timeout: timeout,
+    read: ApiTransport.decode,
+  );
 
-  Future<Object?> _send(
+  Future<T> _send<T>(
     String method,
     String path, {
     Map<String, String>? query,
     Object? json,
     Map<String, String>? form,
     required Duration timeout,
+    required T Function(http.Response response) read,
   }) async {
     final epoch = _auth.epoch;
 
@@ -197,7 +233,7 @@ final class ApiClient {
         response = await attempt(await _auth.replaceAccessToken(token));
       }
       if (_auth.epoch != epoch) throw const SessionChangedFailure();
-      return ApiTransport.decode(response);
+      return read(response);
     } on AppFailure {
       if (_auth.epoch != epoch) throw const SessionChangedFailure();
       rethrow;

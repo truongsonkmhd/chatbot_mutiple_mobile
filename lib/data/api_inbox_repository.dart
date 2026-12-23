@@ -1,3 +1,4 @@
+import '../core/failure.dart';
 import '../models/conversation.dart';
 import '../repositories/inbox_repository.dart';
 import 'api_client.dart';
@@ -11,7 +12,7 @@ final class ApiInboxRepository implements InboxRepository {
   final ApiClient _api;
 
   @override
-  Future<List<ConversationSummary>> fetchPage(
+  Future<InboxPage> fetchPage(
     InboxQuery query, {
     int skip = 0,
     int limit = InboxRepository.pageSize,
@@ -30,7 +31,13 @@ final class ApiInboxRepository implements InboxRepository {
         'channel': ?query.channel,
       },
     );
-    return [for (final row in jsonList(json)) summaryFromJson(row)];
+    final raw = jsonList(json);
+    final rows = [for (final row in raw) ?summaryOrNull(row)];
+    // Không đọc được dòng nào thì báo lỗi, đừng để trông như hộp thư trống.
+    if (skip == 0 && raw.isNotEmpty && rows.isEmpty) {
+      throw const UnexpectedResponseFailure();
+    }
+    return InboxPage(rows: rows, rawCount: raw.length);
   }
 
   @override

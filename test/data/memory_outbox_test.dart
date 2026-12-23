@@ -182,6 +182,21 @@ void main() {
     expect(messages().single.failure, isA<UnexpectedResponseFailure>());
   });
 
+  test('unsentCount: đang gửi và chưa gửi, mọi hội thoại', () async {
+    expect(outbox.unsentCount, 0);
+    outbox
+      ..send(sessionId, 'a')
+      ..send(sessionId, 'b')
+      ..send(otherSession, 'c');
+    expect(outbox.unsentCount, 3);
+    await pumpEventQueue();
+    await succeed(0);
+    await fail(1);
+    expect(outbox.unsentCount, 2);
+    outbox.discard(outbox.messagesFor(otherSession).single.clientId);
+    expect(outbox.unsentCount, 1);
+  });
+
   group('reconcile', () {
     test('bỏ tin server đã có, giữ tin khác', () async {
       outbox
@@ -258,6 +273,163 @@ void main() {
       auth.emit(const SignedOut(), newEpoch: true);
       await pumpEventQueue();
       expect(server.sendCalls, isEmpty);
+    });
+
+    void expire() =>
+        auth.emit(const SignedOut(SignedOutReason.expired), newEpoch: true);
+    void signInAs(String id) =>
+        auth.emit(SignedIn(testUser(id: id)), newEpoch: true);
+
+    test('hết hạn rồi đúng người vào lại: còn tin, không tự gửi', () async {
+      outbox
+        ..send(sessionId, 'xong')
+        ..send(sessionId, 'từ chối')
+        ..send(sessionId, 'đang gửi')
+        ..send(sessionId, 'đang chờ');
+      await pumpEventQueue();
+      await succeed(0);
+      await fail(1, const ForbiddenFailure());
+      final ids = [for (final m in messages().skip(1)) m.clientId];
+
+      expire();
+      expect(messages(), isEmpty);
+      expect(outbox.unsentCount, 0);
+      notified = 0;
+      signInAs(myUserId);
+      expect(notified, 1);
+      expect([for (final m in messages()) m.clientId], ids);
+      expect(statuses(), everyElement(OutgoingStatus.notSent));
+      expect(messages().first.failure, isA<ForbiddenFailure>());
+      expect(messages()[1].failure?.outcomeUnknown, isTrue);
+      expect(outbox.unsentCount, 3);
+      await pumpEventQueue();
+      expect(sentTexts(), ['xong', 'từ chối', 'đang gửi']);
+
+      outbox.retry(ids.last);
+      await pumpEventQueue();
+      expect(server.sendCalls.last.clientId, ids.last);
+    });
+
+    test(
+      'mở lại phiên đã lưu rồi hết hạn: đúng người vào lại vẫn còn tin',
+      () async {
+        auth = FakeAuthRepository();
+        outbox = MemoryOutbox(
+          conversations: server,
+          auth: auth,
+          clock: FakeClock(),
+        );
+        auth.emit(SignedIn(testUser()));
+        outbox.send(sessionId, 'a');
+        await pumpEventQueue();
+        final id = messages().single.clientId;
+
+        expire();
+        signInAs(myUserId);
+        expect(messages().single.clientId, id);
+        expect(statuses(), [OutgoingStatus.notSent]);
+      },
+    );
+
+    test('mở lại phiên đã lưu rồi hết hạn: người khác vào thì xóa', () async {
+      auth = FakeAuthRepository();
+      outbox = MemoryOutbox(
+        conversations: server,
+        auth: auth,
+        clock: FakeClock(),
+      );
+      auth.emit(SignedIn(testUser()));
+      outbox.send(sessionId, 'a');
+      expire();
+      signInAs('nguoi-khac');
+      expect(messages(), isEmpty);
+      signInAs(myUserId);
+      expect(messages(), isEmpty);
+    });
+
+    test('nhớ lần gửi không rõ kết quả, dù gửi lại bị từ chối', () async {
+      outbox.send(sessionId, 'a');
+      await pumpEventQueue();
+      await fail(0, const TimeoutFailure());
+      outbox.retry(messages().single.clientId);
+      await pumpEventQueue();
+      await fail(1, const ForbiddenFailure());
+      expect(messages().single.failure, isA<ForbiddenFailure>());
+      expect(messages().single.maybeDelivered, isTrue);
+
+      outbox.retry(messages().single.clientId);
+      await pumpEventQueue();
+      await fail(2, const ForbiddenFailure());
+      expect(messages().single.maybeDelivered, isTrue);
+    });
+
+    test('chỉ bị từ chối chắc chắn thì không đánh dấu', () async {
+      outbox.send(sessionId, 'a');
+      await pumpEventQueue();
+      await fail(0, const ForbiddenFailure());
+      outbox.retry(messages().single.clientId);
+      await pumpEventQueue();
+      await fail(1, const ForbiddenFailure());
+      expect(messages().single.maybeDelivered, isFalse);
+    });
+
+    for (final early in [true, false]) {
+      test('lần gửi cũ về ${early ? 'trước' : 'sau'} khi vào lại: vẫn chờ, '
+          'tới khi thấy tin thật', () async {
+        outbox.send(sessionId, 'a');
+        await pumpEventQueue();
+        final id = messages().single.clientId;
+        expire();
+        if (early) await succeed(0);
+        signInAs(myUserId);
+        if (!early) await succeed(0);
+        expect(statuses(), [OutgoingStatus.notSent]);
+
+        outbox.reconcile(sessionId, [stored(id)]);
+        expect(messages(), isEmpty);
+        expect(outbox.unsentCount, 0);
+      });
+    }
+
+    test('gửi lại rồi, kết quả của lần cũ không lẫn vào', () async {
+      outbox.send(sessionId, 'a');
+      await pumpEventQueue();
+      expire();
+      signInAs(myUserId);
+      outbox.retry(messages().single.clientId);
+      await pumpEventQueue();
+      await fail(0);
+      expect(statuses(), [OutgoingStatus.sending]);
+      await succeed(1);
+      expect(statuses(), [OutgoingStatus.sent]);
+    });
+
+    test('hết hạn rồi người khác vào: xóa hẳn', () async {
+      outbox.send(sessionId, 'a');
+      await pumpEventQueue();
+      expire();
+      signInAs(colleagueId);
+      await succeed(0);
+      expect(messages(), isEmpty);
+      expire();
+      signInAs(myUserId);
+      expect(messages(), isEmpty);
+    });
+
+    test('hết hạn hai lần vẫn còn', () {
+      outbox.send(sessionId, 'a');
+      expire();
+      signInAs(myUserId);
+      expire();
+      signInAs(myUserId);
+      expect(messages().single.text, 'a');
+    });
+
+    test('đăng xuất chủ động rồi vào lại: đã xóa', () {
+      outbox.send(sessionId, 'a');
+      auth.emit(const SignedOut(SignedOutReason.signedOut), newEpoch: true);
+      signInAs(myUserId);
+      expect(messages(), isEmpty);
     });
 
     test('làm mới quyền thì giữ nguyên', () {

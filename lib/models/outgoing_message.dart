@@ -14,6 +14,7 @@ final class OutgoingMessage {
     this.failure,
     this.serverMessage,
     this.deliveryError,
+    this.maybeDelivered = false,
   });
   final String clientId;
   final String sessionId;
@@ -23,6 +24,10 @@ final class OutgoingMessage {
   final AppFailure? failure;
   final Message? serverMessage;
   final String? deliveryError;
+
+  /// Một lần gửi trước không rõ kết quả nên tin có thể đã tới nơi, dù lần gửi
+  /// lại sau đó bị từ chối. Khi đó không được soạn lại thành tin mới.
+  final bool maybeDelivered;
 }
 
 sealed class ThreadEntry {

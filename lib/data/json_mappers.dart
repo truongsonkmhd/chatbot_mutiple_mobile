@@ -1,6 +1,7 @@
 /// Đổi JSON sang model. Trường bắt buộc thiếu hoặc sai kiểu thì ném
 /// [UnexpectedResponseFailure]; trường tùy chọn thiếu, null hoặc sai kiểu đều
-/// thành null; trường lạ được bỏ qua.
+/// thành null; trường lạ được bỏ qua. Riêng dòng hộp thư, tin và ghi chú hỏng
+/// không làm hỏng cả danh sách.
 library;
 
 import '../core/failure.dart';
@@ -113,8 +114,7 @@ List<T> _optionalList<T>(
     read(item),
 ];
 
-/// Giờ UTC. Nhận `Z`, `+00:00`; thiếu múi giờ thì hiểu là UTC, không phải
-/// giờ máy.
+/// Trả giờ UTC; chuỗi thiếu múi giờ cũng hiểu là UTC.
 DateTime? _parseTime(Object? value) {
   if (value is! String) return null;
   final time = DateTime.tryParse(value);
@@ -154,7 +154,18 @@ ConversationAgent _agentFromJson(Object? value) {
   );
 }
 
-/// Một dòng của GET /chats/recent.
+T? _orNull<T extends Object>(T Function() read) {
+  try {
+    return read();
+  } on UnexpectedResponseFailure {
+    return null;
+  }
+}
+
+/// null khi dòng hỏng.
+ConversationSummary? summaryOrNull(Object? value) =>
+    _orNull(() => summaryFromJson(value));
+
 ConversationSummary summaryFromJson(Object? value) {
   final json = jsonObject(value);
   return ConversationSummary(
@@ -204,24 +215,29 @@ InboxCounts countsFromJson(Object? value) {
 /// Ghép link tệp tương đối với origin của server.
 typedef FileResolver = Uri Function(String url);
 
-/// GET /chats/{session_id} và mọi thao tác đổi trạng thái.
 ConversationDetail detailFromJson(
   Object? value, {
   required FileResolver resolveFile,
 }) {
   final json = jsonObject(value);
+  final createdAt = _requiredTime(json, 'created_at');
   return ConversationDetail(
     sessionId: requiredId(json, 'session_id'),
     customer: _customerFromJson(json['customer']),
     agent: _agentFromJson(json['agent']),
     status: ConversationStatus.fromWire(requiredField<String>(json, 'status')),
-    createdAt: _requiredTime(json, 'created_at'),
+    createdAt: createdAt,
     updatedAt: _requiredTime(json, 'updated_at'),
-    messages: [
-      for (final message in jsonList(json['messages']))
-        messageFromJson(message, resolveFile: resolveFile),
-    ],
-    notes: _optionalList(json, 'notes', _noteFromJson),
+    messages: _threadFromJson(
+      jsonList(json['messages']),
+      startedAt: createdAt,
+      resolveFile: resolveFile,
+    ),
+    notes: _optionalList(
+      json,
+      'notes',
+      (item) => _orNull(() => _noteFromJson(item)),
+    ).nonNulls.toList(),
     channelAccountId: optionalField<String>(json, 'channel_account_id'),
     transferReason: optionalField<String>(json, 'transfer_reason'),
     transferDescription: optionalField<String>(json, 'transfer_description'),
@@ -238,6 +254,37 @@ ConversationDetail detailFromJson(
     snoozedUntil: _parseTime(json['snoozed_until']),
     aiPausedUntil: _parseTime(json['ai_paused_until']),
     importedAt: _parseTime(json['imported_at']),
+  );
+}
+
+/// Tin hỏng vẫn giữ chỗ, thành loại lạ với những gì còn đọc được; thiếu giờ
+/// thì lấy giờ tin liền trước.
+List<Message> _threadFromJson(
+  List<Object?> items, {
+  required DateTime startedAt,
+  required FileResolver resolveFile,
+}) {
+  final messages = <Message>[];
+  var time = startedAt;
+  for (final item in items) {
+    final message =
+        _orNull(() => messageFromJson(item, resolveFile: resolveFile)) ??
+        _brokenMessage(item, time, resolveFile);
+    time = message.createdAt;
+    messages.add(message);
+  }
+  return messages;
+}
+
+Message _brokenMessage(Object? value, DateTime time, FileResolver resolveFile) {
+  final json = value is JsonMap ? value : const <String, Object?>{};
+  return Message(
+    id: optionalField<int>(json, 'id'),
+    message: optionalField<String>(json, 'message'),
+    messageType: MessageType.unknown,
+    createdAt: _parseTime(json['created_at']) ?? time,
+    attachments: _attachmentsFromJson(json, resolveFile),
+    clientId: optionalField<String>(json, 'client_id'),
   );
 }
 
@@ -270,15 +317,18 @@ Message messageFromJson(Object? value, {required FileResolver resolveFile}) {
     agentName: optionalField<String>(json, 'agent_name'),
     userId: optionalField<String>(json, 'user_id'),
     userName: optionalField<String>(json, 'user_name'),
-    attachments: _optionalList(
-      json,
-      'attachments',
-      (item) => _attachmentFromJson(item, resolveFile),
-    ).nonNulls.toList(),
+    attachments: _attachmentsFromJson(json, resolveFile),
     products: _productsFromJson(json['shopify_output']),
     clientId: optionalField<String>(json, 'client_id'),
   );
 }
+
+List<Attachment> _attachmentsFromJson(JsonMap json, FileResolver resolveFile) =>
+    _optionalList(
+      json,
+      'attachments',
+      (item) => _attachmentFromJson(item, resolveFile),
+    ).nonNulls.toList();
 
 /// Tệp không mở được (thiếu id hay link, link không phải web) thì bỏ, để một
 /// tệp hỏng không làm mất cả hội thoại.
@@ -327,7 +377,6 @@ String? _text(JsonMap json, String key) {
   return text.isEmpty ? null : text;
 }
 
-/// POST /sessions/{id}/messages.
 ReplyResult replyResultFromJson(
   Object? value, {
   required FileResolver resolveFile,

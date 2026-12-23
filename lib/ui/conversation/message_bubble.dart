@@ -22,9 +22,13 @@ class ThreadItemView extends StatelessWidget {
     required this.myUserId,
     required this.now,
     required this.imageOf,
+    required this.onOpenImage,
     required this.onReloadImage,
+    required this.canReply,
+    required this.busy,
     required this.onResend,
     required this.onCompose,
+    required this.onDiscard,
   });
 
   final ThreadItem item;
@@ -32,13 +36,19 @@ class ThreadItemView extends StatelessWidget {
   final String myUserId;
   final DateTime now;
   final ThreadImage Function(Attachment attachment) imageOf;
+  final ValueChanged<Attachment> onOpenImage;
   final ValueChanged<Attachment> onReloadImage;
 
-  /// null khi đang không trả lời được: ẩn nút.
-  final ValueChanged<OutgoingMessage>? onResend;
+  /// Mình đang giữ hội thoại và được trả lời.
+  final bool canReply;
 
-  /// Đưa chữ về ô soạn; kèm tin chưa lưu trên server để bỏ khỏi hàng gửi.
-  final void Function(String text, OutgoingMessage? discard)? onCompose;
+  /// Đang chờ một thao tác: khoá mọi nút.
+  final bool busy;
+  final ValueChanged<OutgoingMessage> onResend;
+
+  /// Đưa chữ về nháp; kèm tin chưa lưu trên server để bỏ khỏi hàng gửi.
+  final void Function(String text, OutgoingMessage? discard) onCompose;
+  final ValueChanged<OutgoingMessage> onDiscard;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -107,6 +117,7 @@ class ThreadItemView extends StatelessWidget {
       products: message.products,
       attachments: message.attachments,
       imageOf: imageOf,
+      onOpenImage: onOpenImage,
       onReloadImage: onReloadImage,
       status: side == _Side.customer || undelivered
           ? time
@@ -122,23 +133,24 @@ class ThreadItemView extends StatelessWidget {
           : message.isUndelivered
           ? _undelivered(message)
           : const [],
-      action: undelivered && mine && text.isNotEmpty && onCompose != null
-          ? (AppStrings.compose, () => onCompose!(text, null))
-          : null,
+      busy: busy,
+      actions: [
+        if (undelivered && mine && text.isNotEmpty && canReply)
+          (AppStrings.compose, () => onCompose(text, null)),
+      ],
     );
   }
 
   Widget _outgoing(OutgoingMessage outgoing) {
     final time = AppStrings.clockTime(outgoing.createdAt);
     final failure = outgoing.failure;
-    // 422: gửi lại y nguyên vẫn bị từ chối, phải sửa chữ.
-    final mustEdit = failure is ValidationFailure;
     return _Bubble(
       side: _Side.team,
       label: AppStrings.you,
       speaker: AppStrings.you,
       text: outgoing.text,
       imageOf: imageOf,
+      onOpenImage: onOpenImage,
       onReloadImage: onReloadImage,
       status: switch (outgoing.status) {
         OutgoingStatus.sending => AppStrings.sending,
@@ -158,22 +170,31 @@ class ThreadItemView extends StatelessWidget {
           final message => _undelivered(message),
         },
       },
-      action: switch (outgoing.status) {
-        OutgoingStatus.notSent when mustEdit && onCompose != null => (
-          AppStrings.compose,
-          () => onCompose!(outgoing.text, outgoing),
-        ),
-        OutgoingStatus.notSent when !mustEdit && onResend != null => (
-          AppStrings.resend,
-          () => onResend!(outgoing),
-        ),
-        OutgoingStatus.undelivered when onCompose != null => (
-          AppStrings.compose,
-          () => onCompose!(outgoing.text, null),
-        ),
-        _ => null,
+      busy: busy,
+      actions: switch (outgoing.status) {
+        OutgoingStatus.notSent => _unsentActions(outgoing),
+        OutgoingStatus.undelivered when canReply => [
+          (AppStrings.compose, () => onCompose(outgoing.text, null)),
+        ],
+        _ => const [],
       },
     );
+  }
+
+  /// Bị từ chối chắc chắn thì lấy lại chữ được. Kết quả không rõ thì không:
+  /// soạn lại sẽ có client_id mới và khách có thể nhận hai tin.
+  List<_BubbleAction> _unsentActions(OutgoingMessage outgoing) {
+    final failure = outgoing.failure;
+    final rejected = failure is RejectedFailure && !outgoing.maybeDelivered;
+    // Gửi lại y nguyên vẫn bị từ chối, phải sửa chữ.
+    final mustEdit = failure is ValidationFailure;
+    return [
+      if (canReply && !mustEdit) (AppStrings.resend, () => onResend(outgoing)),
+      if (rejected)
+        (AppStrings.compose, () => onCompose(outgoing.text, outgoing))
+      else
+        (AppStrings.discard, () => onDiscard(outgoing)),
+    ];
   }
 
   String _teamLabel(Message message) {
@@ -212,6 +233,8 @@ class ThreadItemView extends StatelessWidget {
 
 enum _Side { customer, ai, team }
 
+typedef _BubbleAction = (String label, VoidCallback onPressed);
+
 class _Bubble extends StatelessWidget {
   const _Bubble({
     required this.side,
@@ -219,12 +242,14 @@ class _Bubble extends StatelessWidget {
     required this.speaker,
     required this.text,
     required this.imageOf,
+    required this.onOpenImage,
     required this.onReloadImage,
     required this.status,
+    required this.busy,
     this.products = const [],
     this.attachments = const [],
     this.problems = const [],
-    this.action,
+    this.actions = const [],
   });
 
   final _Side side;
@@ -236,12 +261,14 @@ class _Bubble extends StatelessWidget {
   final List<ProductLine> products;
   final List<Attachment> attachments;
   final ThreadImage Function(Attachment attachment) imageOf;
+  final ValueChanged<Attachment> onOpenImage;
   final ValueChanged<Attachment> onReloadImage;
   final String status;
+  final bool busy;
 
   /// Dòng đầu là trạng thái lỗi, các dòng sau là lý do và cách sửa.
   final List<String> problems;
-  final (String, VoidCallback)? action;
+  final List<_BubbleAction> actions;
 
   @override
   Widget build(BuildContext context) {
@@ -340,6 +367,7 @@ class _Bubble extends StatelessWidget {
                 AttachmentImage(
                   attachment: attachment,
                   image: imageOf(attachment),
+                  onOpen: () => onOpenImage(attachment),
                   onReload: () => onReloadImage(attachment),
                 ),
                 if (attachment.caption?.trim() case final caption?
@@ -373,8 +401,17 @@ class _Bubble extends StatelessWidget {
                 ],
               ),
             ),
-            if (action case (final label, final onPressed)?)
-              TextButton(onPressed: onPressed, child: Text(label)),
+            if (actions.isNotEmpty)
+              Wrap(
+                alignment: WrapAlignment.end,
+                children: [
+                  for (final (label, onPressed) in actions)
+                    TextButton(
+                      onPressed: busy ? null : onPressed,
+                      child: Text(label),
+                    ),
+                ],
+              ),
           ],
         ),
       ),

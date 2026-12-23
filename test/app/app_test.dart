@@ -178,4 +178,51 @@ void main() {
       expect(tester.takeException(), isNull);
     }
   });
+
+  testWidgets('đăng xuất: nêu số tin chưa gửi sẽ mất', (tester) async {
+    auth = FakeAuthRepository.signedIn();
+    final outbox = FakeOutbox();
+    await tester.pumpWidget(
+      ChatBotMultiApp(
+        dependencies: fakeDependencies(auth: auth, outbox: outbox),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> askSignOut() async {
+      await tester.tap(find.byTooltip(AppStrings.account));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppStrings.signOut));
+      await tester.pumpAndSettle();
+    }
+
+    await askSignOut();
+    expect(find.text(AppStrings.signOutBody), findsOneWidget);
+    await tester.tap(find.text(AppStrings.cancel));
+    await tester.pumpAndSettle();
+
+    outbox
+      ..send(sessionId, 'một')
+      ..send('hội thoại khác', 'hai');
+    await askSignOut();
+    expect(find.textContaining(AppStrings.signOutUnsent(2)), findsOneWidget);
+    expect(auth.signOutCalls, 0);
+  });
+
+  testWidgets('không có quyền xem: đăng xuất cũng cảnh báo tin chưa gửi', (
+    tester,
+  ) async {
+    auth = FakeAuthRepository.signedIn(permissions: const {});
+    await tester.pumpWidget(
+      ChatBotMultiApp(
+        dependencies: fakeDependencies(
+          auth: auth,
+          outbox: FakeOutbox()..send(sessionId, 'một'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(AppStrings.signOut));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(AppStrings.signOutUnsent(1)), findsOneWidget);
+  });
 }

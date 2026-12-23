@@ -248,6 +248,27 @@ void main() {
     vm.dispose();
   });
 
+  test('tin hỏng xuất hiện khi hộp xác nhận đang mở: vẫn không đóng', () async {
+    await start();
+    outbox.send(sessionId, 'x');
+    final result = await vm.perform(ThreadAction.close);
+    expect(result, (succeeded: false, message: AppStrings.errorUnsent(1)));
+    expect(repo.calls, ['fetch']);
+    expect(vm.running, isNull);
+    vm.dispose();
+  });
+
+  test('đóng bị 403: không báo thêm câu mất quyền giữ', () async {
+    await start();
+    repo.onClose = (_) async => throw const ForbiddenFailure();
+    repo.detail = testDetail(userId: colleagueId);
+    await vm.perform(ThreadAction.close);
+    await FakeClock.flush();
+    expect(vm.detail!.userId, colleagueId);
+    expect(notices, isEmpty);
+    vm.dispose();
+  });
+
   test('404 thì ngừng hỏi', () async {
     repo.onFetch = (_) async => throw const NotFoundFailure();
     await start();

@@ -172,14 +172,7 @@ void main() {
     test('thiếu ghi chú thì rỗng; messages bắt buộc', () {
       expect(detail(jsonMap(detailJson)..remove('notes')).notes, isEmpty);
       expect(detail(jsonMap(detailJson)..['notes'] = null).notes, isEmpty);
-      for (final value in [
-        null,
-        'x',
-        [1],
-        [
-          {'message_type': 'user'},
-        ],
-      ]) {
+      for (final value in [null, 'x', <String, Object?>{}]) {
         expect(
           () => detail(jsonMap(detailJson)..['messages'] = value),
           malformed,
@@ -191,6 +184,41 @@ void main() {
         malformed,
       );
     });
+  });
+
+  test('tin hỏng giữ chỗ như loại lạ; ghi chú hỏng bị bỏ', () {
+    final json = jsonMap(detailJson);
+    final result = detail(
+      json
+        ..['messages'] = [
+          3,
+          messageJson({'id': 1, 'created_at': '2026-01-01T03:00:00Z'}),
+          {
+            'id': 2,
+            'message_type': 'agent',
+            'message': 'Chào',
+            'client_id': clientId,
+          },
+          messageJson({'message_type': null, 'id': 'x'}),
+        ]
+        ..['notes'] = [
+          null,
+          {'id': 1},
+          ...(json['notes'] as List),
+        ],
+    );
+    expect(result.messages, hasLength(4));
+    final [first, good, noTime, noType] = result.messages;
+    expect(first.messageType, MessageType.unknown);
+    expect(first.createdAt, result.createdAt);
+    expect(good.messageType, MessageType.user);
+    expect(noTime.messageType, MessageType.unknown);
+    expect(noTime.message, 'Chào');
+    expect(noTime.clientId, clientId, reason: 'để gỡ tin chờ gửi');
+    expect(noTime.createdAt, good.createdAt);
+    expect(noType.messageType, MessageType.unknown);
+    expect(noType.createdAt, DateTime.utc(2026, 1, 1, 2, 5));
+    expect(result.notes.single.id, 7);
   });
 
   group('tin nhắn', () {
@@ -287,5 +315,12 @@ void main() {
     expect(result.deliveryError, isNull);
     expect(result.canTemplate, isFalse);
     expect(() => replyResultFromJson({}, resolveFile: resolve), malformed);
+    expect(
+      () => replyResultFromJson({
+        'message': {'message': 'Chào'},
+      }, resolveFile: resolve),
+      malformed,
+      reason: 'chưa chắc đã gửi thì không được coi là xong',
+    );
   });
 }

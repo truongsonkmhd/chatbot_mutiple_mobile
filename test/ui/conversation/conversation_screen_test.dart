@@ -467,6 +467,93 @@ void main() {
       expect(outbox.discarded, ['client-9']);
     });
 
+    testWidgets('từng không rõ kết quả rồi bị từ chối: không cho soạn lại', (
+      tester,
+    ) async {
+      await openScreen(tester);
+      outbox.put(
+        OutgoingMessage(
+          clientId: 'client-9',
+          sessionId: sessionId,
+          text: 'Tin vừa gửi',
+          createdAt: testNow,
+          status: OutgoingStatus.notSent,
+          failure: const ForbiddenFailure(),
+          maybeDelivered: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(AppStrings.compose), findsNothing);
+      expect(find.text(AppStrings.discard), findsOneWidget);
+    });
+
+    testWidgets('kết quả không rõ: "Bỏ tin" hỏi lại, không đưa chữ về nháp', (
+      tester,
+    ) async {
+      await openScreen(tester);
+      outbox.put(
+        outgoing(OutgoingStatus.notSent, failure: const ServerFailure(500)),
+      );
+      await tester.pumpAndSettle();
+      Future<void> answer(String button) async {
+        await tester.tap(find.text(AppStrings.discard));
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(button),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await answer(AppStrings.cancel);
+      expect(outbox.discarded, isEmpty);
+      await answer(AppStrings.discard);
+      expect(outbox.discarded, ['client-9']);
+      expect(draft(tester), '');
+    });
+
+    testWidgets('gửi xong trong lúc đang hỏi "Bỏ tin": giữ tin', (
+      tester,
+    ) async {
+      await openScreen(tester);
+      outbox.put(
+        outgoing(OutgoingStatus.notSent, failure: const NetworkFailure()),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppStrings.discard));
+      await tester.pumpAndSettle();
+      outbox.put(outgoing(OutgoingStatus.sent));
+      await tester.tap(find.widgetWithText(FilledButton, AppStrings.discard));
+      await tester.pumpAndSettle();
+      expect(outbox.discarded, isEmpty);
+    });
+
+    for (final failure in const <AppFailure>[
+      ForbiddenFailure(),
+      ConflictFailure(),
+    ]) {
+      testWidgets('${failure.runtimeType}: lấy lại chữ được cả khi không giữ', (
+        tester,
+      ) async {
+        repo.detail = testDetail(userId: colleagueId);
+        await openScreen(tester);
+        outbox.put(outgoing(OutgoingStatus.notSent, failure: failure));
+        await tester.pumpAndSettle();
+        expect(find.text(AppStrings.resend), findsNothing);
+        expect(find.text(AppStrings.discard), findsNothing);
+        await tester.tap(find.text(AppStrings.compose));
+        await tester.pumpAndSettle();
+        expect(outbox.discarded, ['client-9']);
+        expect(find.text(AppStrings.movedToDraft), findsOneWidget);
+
+        repo.detail = testDetail(userId: myUserId);
+        await poll(tester);
+        expect(draft(tester), 'Tin vừa gửi');
+      });
+    }
+
     testWidgets('kênh từ chối: "Không gửi được" kèm lý do, chỉ "Soạn lại"', (
       tester,
     ) async {
@@ -648,6 +735,32 @@ void main() {
       expect(find.text('danh sách'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    for (final status in [OutgoingStatus.sending, OutgoingStatus.notSent]) {
+      testWidgets('còn tin ${status.name}: chặn Đóng và Trả lại AI', (
+        tester,
+      ) async {
+        await openScreen(tester);
+        outbox.put(outgoing(status));
+        await tester.pumpAndSettle();
+        for (final button in [AppStrings.close, AppStrings.release]) {
+          await tester.tap(find.text(button));
+          await tester.pumpAndSettle();
+          expect(find.byType(AlertDialog), findsNothing);
+          expect(find.text(AppStrings.errorUnsent(1)), findsOneWidget);
+        }
+        expect(
+          repo.calls,
+          isNot(anyOf(contains('close'), contains('release'))),
+        );
+
+        outbox.put(outgoing(OutgoingStatus.sent));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(AppStrings.release));
+        await tester.pumpAndSettle();
+        expect(repo.calls, contains('release'));
+      });
+    }
 
     testWidgets('trả lại AI và mở lại: làm ngay, không hỏi', (tester) async {
       await openScreen(tester);

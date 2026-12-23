@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
@@ -13,7 +14,7 @@ enum InboxProblem { offline, denied, other }
 typedef _Snapshot = ({
   InboxQuery query,
   InboxCounts counts,
-  List<ConversationSummary> page,
+  InboxPage page,
   int limit,
 });
 
@@ -56,6 +57,9 @@ class InboxViewModel extends ChangeNotifier {
 
   /// Thứ tự mới, chờ người dùng về đầu danh sách mới áp dụng.
   List<ConversationSummary>? _pending;
+
+  /// Số dòng server đã trả, kể cả dòng hỏng đã bỏ: vị trí trang kế.
+  int _rawCount = 0;
   InboxCounts? _counts;
   DateTime? _loadedAt;
   InboxProblem? _problem;
@@ -155,6 +159,7 @@ class InboxViewModel extends ChangeNotifier {
     _queryVersion++;
     _rows = null;
     _pending = null;
+    _rawCount = 0;
     _problem = null;
     _atTop = true;
     _hasMore = false;
@@ -196,22 +201,18 @@ class InboxViewModel extends ChangeNotifier {
     _syncPolling();
     _notify();
     try {
-      final page = await _inbox.fetchPage(
-        _query(view, sort),
-        skip: _latest.length,
-      );
+      final page = await _inbox.fetchPage(_query(view, sort), skip: _rawCount);
       if (_disposed || version != _queryVersion) return;
-      final before = _latest.length;
-      _rows = _unique([...?_rows, ...page]);
+      _rawCount += page.rawCount;
+      _rows = _unique([...?_rows, ...page.rows]);
       if (_pending case final pending?) {
-        _pending = _unique([...pending, ...page]);
+        _pending = _unique([...pending, ...page.rows]);
       }
-      // Trang đủ dòng nhưng toàn dòng đã có thì hỏi tiếp cũng vô ích.
-      _hasMore =
-          page.length == InboxRepository.pageSize && _latest.length > before;
+      _hasMore = page.rawCount == InboxRepository.pageSize;
     } catch (error) {
       if (_disposed || version != _queryVersion) return;
       _loadMoreFailed = error is! SessionChangedFailure;
+      if (error is ForbiddenFailure) _deny();
     }
     _loadingMore = false;
     _syncPolling();
@@ -233,7 +234,7 @@ class InboxViewModel extends ChangeNotifier {
     final countsLoad = _inbox.fetchCounts(
       todayStart: DateTime(now.year, now.month, now.day),
     );
-    final limit = _latest.length.clamp(
+    final limit = _rawCount.clamp(
       InboxRepository.pageSize,
       InboxRepository.maxLimit,
     );
@@ -265,9 +266,12 @@ class InboxViewModel extends ChangeNotifier {
 
     final held = _latest;
     final heldIds = _ids(held).toSet();
-    final page = data.page;
-    final full = page.length == data.limit;
-    final latest = _unique([...page, if (full) ...held.skip(data.limit)]);
+    final page = data.page.rows;
+    final full = data.page.rawCount == data.limit;
+    // Phần đuôi nằm ngoài giới hạn một lượt tải.
+    final tail = full ? max(0, _rawCount - data.limit) : 0;
+    final latest = _unique([...page, ...held.skip(max(0, held.length - tail))]);
+    _rawCount = data.page.rawCount + tail;
     // Đã biết là hết mà không có dòng mới thì vẫn là hết.
     final nothingNew = _rows != null && _ids(page).every(heldIds.contains);
     _hasMore = full && (_hasMore || !nothingNew);
@@ -298,12 +302,20 @@ class InboxViewModel extends ChangeNotifier {
       ForbiddenFailure() => InboxProblem.denied,
       _ => InboxProblem.other,
     };
-    if (_problem == InboxProblem.denied) {
-      _rows = null;
-      _pending = null;
-      _counts = null;
-    }
+    if (_problem == InboxProblem.denied) _deny();
     _notify();
+  }
+
+  /// Mất quyền xem: không giữ dữ liệu khách trên màn.
+  void _deny() {
+    _problem = InboxProblem.denied;
+    _rows = null;
+    _pending = null;
+    _rawCount = 0;
+    _counts = null;
+    _atTop = true;
+    _hasMore = false;
+    _loadMoreFailed = false;
   }
 
   InboxQuery _query(InboxView view, InboxSort sort) =>

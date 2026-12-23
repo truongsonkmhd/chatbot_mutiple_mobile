@@ -7,15 +7,18 @@ import '../../app/theme.dart';
 import '../../core/clock.dart';
 import '../../core/failure.dart';
 import '../../models/conversation.dart';
+import '../../models/message.dart';
 import '../../models/outgoing_message.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/conversation_repository.dart';
 import '../../repositories/outbox.dart';
 import '../common/failure_text.dart';
+import '../common/stale_strip.dart';
 import 'composer.dart';
 import 'conversation_banner.dart';
 import 'conversation_drafts.dart';
 import 'conversation_view_model.dart';
+import 'message_attachments.dart';
 import 'message_bubble.dart';
 import 'thread_items.dart';
 
@@ -59,6 +62,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   /// Các mục có lúc mở màn. Chúng nằm trên tâm cuộn, mục mới nằm dưới, nên
   /// thêm mục mới không đẩy phần đang đọc.
+  /// Tin trong hàng gửi luôn đứng cuối nên không tính vào đây.
   Set<String>? _history;
 
   /// Các mục đã thấy; mục chưa thấy được đếm trên nút xuống cuối.
@@ -106,7 +110,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
       return;
     }
     _items = buildThreadItems(_viewModel.entries, detail);
-    _history ??= _keys();
+    _history ??= {
+      for (final item in _items)
+        if (item
+            case HandoverItem() ||
+                EntryItem(entry: ServerEntry() || NoteEntry()))
+          item.key,
+    };
     if (_follow) _seen = _keys();
   });
 
@@ -187,8 +197,35 @@ class _ConversationScreenState extends State<ConversationScreen> {
       selection: TextSelection.collapsed(offset: combined.length),
     );
     if (discard != null) _viewModel.discard(discard);
-    _composerFocus.requestFocus();
+    if (_viewModel.actions.reply) {
+      _composerFocus.requestFocus();
+    } else {
+      // Ô soạn đang ẩn: nói rõ chữ đã đi đâu.
+      _showMessage(AppStrings.movedToDraft);
+    }
   }
+
+  Future<void> _discard(OutgoingMessage message) async {
+    if (_confirming) return;
+    _confirming = true;
+    final confirmed = await _ask(
+      title: AppStrings.discardTitle,
+      body: AppStrings.discardBody,
+      button: AppStrings.discard,
+    );
+    _confirming = false;
+    if (confirmed && mounted) _viewModel.discard(message);
+  }
+
+  void _openImage(Attachment attachment) => unawaited(
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) =>
+            ImageViewer(attachment: attachment, viewModel: _viewModel),
+      ),
+    ),
+  );
 
   // Thao tác
 
@@ -205,6 +242,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Future<void> _run(ThreadAction action) async {
     final detail = _viewModel.detail;
     if (detail == null || _confirming) return;
+    if (_viewModel.blockedReason(action) case final reason?) {
+      _showMessage(reason);
+      return;
+    }
     _confirming = true;
     final confirmed = await _confirm(action, detail);
     _confirming = false;
@@ -256,6 +297,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
       ThreadAction.release || ThreadAction.reopen => (null, null, null),
     };
     if (title == null || body == null || button == null) return true;
+    return _ask(title: title, body: body, button: button);
+  }
+
+  Future<bool> _ask({
+    required String title,
+    required String body,
+    required String button,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -433,35 +482,26 @@ class _ConversationScreenState extends State<ConversationScreen> {
         canReply && _composerFocus.hasFocus && height < _shortBody;
     return Column(
       children: [
-        if (_staleText case final text?)
-          Semantics(
-            container: true,
-            liveRegion: true,
-            child: Container(
-              width: double.infinity,
-              color: AppColors.of(context).waitingBackground,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.sm,
-              ),
-              child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-            ),
-          ),
         Expanded(
-          child: ScaffoldMessenger(
-            key: _threadMessenger,
-            child: Scaffold(
-              primary: false,
-              resizeToAvoidBottomInset: false,
-              body: _items.isEmpty
-                  ? const Center(child: Text(AppStrings.conversationEmpty))
-                  : _thread(detail),
+          child: StaleStrip(
+            text: _staleText,
+            child: ScaffoldMessenger(
+              key: _threadMessenger,
+              child: Scaffold(
+                primary: false,
+                resizeToAvoidBottomInset: false,
+                body: _items.isEmpty
+                    ? const Center(child: Text(AppStrings.conversationEmpty))
+                    : _thread(detail),
+              ),
             ),
           ),
         ),
         if (user != null && !typingInShortSpace)
           ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: height / 2),
+            constraints: BoxConstraints(
+              maxHeight: height * (canReply ? .4 : .5),
+            ),
             child: SingleChildScrollView(
               child: ConversationBanner(
                 conversation: detail,
@@ -478,6 +518,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             controller: _composer,
             focusNode: _composerFocus,
             enabled: _viewModel.running == null,
+            maxHeight: height * (typingInShortSpace ? .75 : .5),
             onSend: _send,
           ),
       ],
@@ -561,7 +602,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     required ThreadItem Function(int index) itemAt,
     required int Function(int itemIndex) indexOf,
   }) {
-    final canCompose = _viewModel.actions.reply && _viewModel.running == null;
+    final canReply = _viewModel.actions.reply;
     final myUserId = _viewModel.user?.id ?? '';
     final now = _viewModel.now;
     return SliverList.builder(
@@ -584,9 +625,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
           myUserId: myUserId,
           now: now,
           imageOf: _viewModel.image,
+          onOpenImage: _openImage,
           onReloadImage: _viewModel.reloadImage,
-          onResend: canCompose ? _viewModel.resend : null,
-          onCompose: canCompose ? _compose : null,
+          canReply: canReply,
+          busy: _viewModel.running != null,
+          onResend: _viewModel.resend,
+          onCompose: _compose,
+          onDiscard: (message) => unawaited(_discard(message)),
         );
       },
     );

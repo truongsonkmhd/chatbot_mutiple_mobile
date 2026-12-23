@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
 import '../../app/strings.dart';
@@ -14,6 +12,7 @@ class AttachmentImage extends StatelessWidget {
     super.key,
     required this.attachment,
     required this.image,
+    required this.onOpen,
     required this.onReload,
   });
 
@@ -21,12 +20,12 @@ class AttachmentImage extends StatelessWidget {
 
   final Attachment attachment;
   final ThreadImage image;
+  final VoidCallback onOpen;
   final VoidCallback onReload;
 
   @override
   Widget build(BuildContext context) {
     final url = image.url.toString();
-    final label = _labelOf(attachment);
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.bubble),
       child: SizedBox.fromSize(
@@ -46,11 +45,8 @@ class AttachmentImage extends StatelessWidget {
                 : Semantics(
                     button: true,
                     image: true,
-                    label: label,
-                    child: GestureDetector(
-                      onTap: () => _openViewer(context, url, label),
-                      child: child,
-                    ),
+                    label: _labelOf(attachment),
+                    child: GestureDetector(onTap: onOpen, child: child),
                   ),
             errorBuilder: (context, _, _) =>
                 _ImageError(onReload: image.reloading ? null : onReload),
@@ -59,16 +55,6 @@ class AttachmentImage extends StatelessWidget {
       ),
     );
   }
-
-  static void _openViewer(BuildContext context, String url, String label) =>
-      unawaited(
-        Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            fullscreenDialog: true,
-            builder: (_) => ImageViewer(url: url, label: label),
-          ),
-        ),
-      );
 }
 
 String _labelOf(Attachment attachment) {
@@ -98,42 +84,82 @@ class _ImageError extends StatelessWidget {
   );
 }
 
-/// Xem ảnh toàn màn, phóng được.
-class ImageViewer extends StatelessWidget {
-  const ImageViewer({super.key, required this.url, required this.label});
+/// Xem ảnh toàn màn, phóng được. Mở bằng link mới nhất, vì link của ảnh nhỏ
+/// có thể đã hết hạn.
+class ImageViewer extends StatefulWidget {
+  const ImageViewer({
+    super.key,
+    required this.attachment,
+    required this.viewModel,
+  });
 
-  final String url;
-  final String label;
+  final Attachment attachment;
+  final ConversationViewModel viewModel;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.black,
-    appBar: AppBar(
-      backgroundColor: Colors.black,
-      foregroundColor: Colors.white,
-      leading: IconButton(
-        tooltip: AppStrings.close,
-        onPressed: () => Navigator.of(context).pop(),
-        icon: const Icon(Icons.close),
-      ),
-    ),
-    body: InteractiveViewer(
-      maxScale: 5,
-      child: SizedBox.expand(
-        child: Image.network(
-          url,
-          fit: BoxFit.contain,
-          semanticLabel: label,
-          errorBuilder: (_, _, _) => const Center(
-            child: Text(
-              AppStrings.imageLoadFailed,
-              style: TextStyle(color: Colors.white),
+  State<ImageViewer> createState() => _ImageViewerState();
+}
+
+class _ImageViewerState extends State<ImageViewer> {
+  late Uri _url = widget.viewModel.latestUrl(widget.attachment);
+  late ThreadImage _image = widget.viewModel.image(widget.attachment);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.viewModel.addListener(_onChanged);
+  }
+
+  @override
+  void dispose() {
+    widget.viewModel.removeListener(_onChanged);
+    super.dispose();
+  }
+
+  void _onChanged() {
+    final image = widget.viewModel.image(widget.attachment);
+    if (image == _image) return;
+    setState(() {
+      // Vừa bấm Thử lại và đã có link mới.
+      if (image.attempt != _image.attempt) _url = image.url;
+      _image = image;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = _url.toString();
+    return Theme(
+      data: AppTheme.dark,
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          leading: IconButton(
+            tooltip: AppStrings.close,
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close),
+          ),
+        ),
+        body: InteractiveViewer(
+          maxScale: 5,
+          child: SizedBox.expand(
+            child: Image.network(
+              url,
+              key: ValueKey((url, _image.attempt)),
+              fit: BoxFit.contain,
+              semanticLabel: _labelOf(widget.attachment),
+              errorBuilder: (_, _, _) => _ImageError(
+                onReload: _image.reloading
+                    ? null
+                    : () => widget.viewModel.reloadImage(widget.attachment),
+              ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// Tệp khác ảnh: chỉ hiện tên, không mở được.

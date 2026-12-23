@@ -12,6 +12,7 @@ import '../../models/conversation.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/inbox_repository.dart';
+import '../common/stale_strip.dart';
 import 'conversation_tile.dart';
 import 'inbox_view_model.dart';
 
@@ -22,6 +23,7 @@ class InboxScreen extends StatefulWidget {
     required this.inbox,
     required this.clock,
     required this.onOpen,
+    this.unsentCount,
   });
 
   final AuthRepository auth;
@@ -30,6 +32,9 @@ class InboxScreen extends StatefulWidget {
 
   /// Hoàn tất khi người dùng quay về từ chi tiết.
   final Future<void> Function(String sessionId) onOpen;
+
+  /// Số tin chưa gửi, để cảnh báo trước khi đăng xuất.
+  final int Function()? unsentCount;
 
   @override
   State<InboxScreen> createState() => _InboxScreenState();
@@ -139,8 +144,14 @@ class _InboxScreenState extends State<InboxScreen> {
       builder: (context) => _AccountSheet(user: user),
     );
     if (!mounted || signOut != true) return;
-    await confirmSignOut(context, widget.auth);
+    await _signOut();
   }
+
+  Future<void> _signOut() => confirmSignOut(
+    context,
+    widget.auth,
+    unsentCount: widget.unsentCount?.call() ?? 0,
+  );
 
   AppUser? get _user => switch (widget.auth.state) {
     SignedIn(:final user) => user,
@@ -191,8 +202,9 @@ class _InboxScreenState extends State<InboxScreen> {
               child: Column(
                 children: [
                   _searchField(),
-                  if (_staleText case final text?) _StaleStrip(text),
-                  Expanded(child: _body(context)),
+                  Expanded(
+                    child: StaleStrip(text: _staleText, child: _body()),
+                  ),
                 ],
               ),
             ),
@@ -256,13 +268,13 @@ class _InboxScreenState extends State<InboxScreen> {
     ),
   );
 
-  Widget _body(BuildContext context) {
+  Widget _body() {
     final rows = _viewModel.rows;
     if (_viewModel.problem == InboxProblem.denied) {
       return _Message(
         AppStrings.noAccess,
         action: AppStrings.signOut,
-        onAction: () => unawaited(confirmSignOut(context, widget.auth)),
+        onAction: () => unawaited(_signOut()),
       );
     }
     if (rows == null) {
@@ -582,27 +594,6 @@ class _AccountSheet extends StatelessWidget {
         onTap: () => Navigator.of(context).pop(true),
       ),
     ],
-  );
-}
-
-class _StaleStrip extends StatelessWidget {
-  const _StaleStrip(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    liveRegion: true,
-    child: Container(
-      width: double.infinity,
-      color: AppColors.of(context).waitingBackground,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.sm,
-      ),
-      child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-    ),
   );
 }
 

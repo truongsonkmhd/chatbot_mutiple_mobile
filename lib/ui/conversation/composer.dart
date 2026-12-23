@@ -11,6 +11,7 @@ class Composer extends StatelessWidget {
     required this.controller,
     required this.focusNode,
     required this.enabled,
+    required this.maxHeight,
     required this.onSend,
   });
 
@@ -21,16 +22,25 @@ class Composer extends StatelessWidget {
   final bool enabled;
   final VoidCallback onSend;
 
+  /// Chỗ dành cho ô soạn; thiếu chỗ thì ô thấp lại và cuộn bên trong.
+  final double maxHeight;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final largeText = MediaQuery.textScalerOf(context).scale(10) >= 13;
+    final scaler = MediaQuery.textScalerOf(context);
+    final most = scaler.scale(10) >= 13 ? 3 : 5;
     return ValueListenableBuilder(
       valueListenable: controller,
       builder: (context, value, _) {
         final length = value.text.trim().runes.length;
         final tooLong = length > AppStrings.messageMaxLength;
         final canSend = enabled && length > 0 && !tooLong;
+        final showCounter = length >= AppStrings.messageCounterFrom;
+        // Lề quanh ô, lề trong ô, rồi tới dòng đếm.
+        final room =
+            maxHeight - 40 - (showCounter ? scaler.scale(12) * 1.5 + 4 : 0);
+        final lines = (room / (scaler.scale(16) * 1.45)).floor();
         return Padding(
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: Column(
@@ -63,7 +73,7 @@ class Composer extends StatelessWidget {
                           controller: controller,
                           focusNode: focusNode,
                           minLines: 1,
-                          maxLines: largeText ? 3 : 5,
+                          maxLines: lines.clamp(1, most),
                           keyboardType: TextInputType.multiline,
                           textInputAction: TextInputAction.newline,
                           textCapitalization: TextCapitalization.sentences,
@@ -87,7 +97,7 @@ class Composer extends StatelessWidget {
                   ),
                 ],
               ),
-              if (length >= AppStrings.messageCounterFrom)
+              if (showCounter)
                 Text(
                   '$length/${AppStrings.messageMaxLength}',
                   textAlign: TextAlign.end,

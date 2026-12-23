@@ -83,6 +83,25 @@ void main() {
     );
   });
 
+  test('nội dung không đổi thì dùng lại, đổi phiên thì quên', () async {
+    h.on(detailPath, (_) => reply(200, detailJson));
+    final first = await conversations.fetch(sessionId);
+    expect(await conversations.fetch(sessionId), same(first));
+
+    h.on(detailPath, (_) => reply(200, held));
+    expect(await conversations.fetch(sessionId), isNot(same(first)));
+    h.on(detailPath, (_) => reply(200, detailJson));
+    final again = await conversations.fetch(sessionId);
+    expect(again, isNot(same(first)));
+
+    h.on('/api/v1/chats/khac', (_) => reply(200, detailJson));
+    expect(await conversations.fetch('khac'), isNot(same(again)));
+
+    final last = await conversations.fetch(sessionId);
+    await h.signIn();
+    expect(await conversations.fetch(sessionId), isNot(same(last)));
+  });
+
   test('mã hội thoại lạ không đổi được đường dẫn', () async {
     await expectLater(
       conversations.fetch('../users/me?x=1'),

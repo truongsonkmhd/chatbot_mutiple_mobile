@@ -210,7 +210,7 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     );
   }
 
-  /// true khi phiên trên server chắc chắn đã hết. Không ném lỗi.
+  /// true khi thu hồi xong. Không ném lỗi.
   Future<bool> _revoke(StoredSession session) async {
     final deadline = clock.now().add(_revokeTimeout);
     Duration remaining() {
@@ -231,7 +231,7 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
           await logout(session.accessToken);
           return true;
         } on UnauthorizedFailure {
-          // Access token hết hạn thì server chưa thu hồi gì: làm mới đã.
+          // Làm mới token rồi thử lại bên dưới.
         }
       }
       final StoredSession renewed;
