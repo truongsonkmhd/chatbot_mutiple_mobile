@@ -12,11 +12,21 @@
 | F003 | Chi tiết hội thoại, tiếp nhận, trả lời, trả lại AI, đóng | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 | F004 | Gửi ảnh cho khách từ thư viện và máy ảnh | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 | F005 | Viết ghi chú nội bộ | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
+| F006 | Giao hội thoại cho đồng nghiệp | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
+| F007 | Trả lời Zalo cá nhân (chỉ chữ), duyệt và bỏ nháp AI | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật, tài khoản Zalo thật | Thử với một tài khoản Zalo thật |
+| F008 | Gửi tệp PDF, Word, Excel, TXT, CSV; chặn đính kèm theo kênh | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 
-Lần kiểm gần nhất (23/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 792/792 đạt, build được APK bản debug.
+Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 1132/1132 đạt, build được APK bản debug.
 
-Đã thử trên máy ảo Android 15 với máy chủ giả: đăng nhập sai và đúng, giữ phiên khi mở lại, hộp thư, tìm, tiếp nhận, gửi tin lỗi rồi gửi lại, gửi ảnh từ thư viện, ghi chú, mất mạng, đăng xuất.
+Đã thử trên máy ảo Android 15 với máy chủ giả:
 
-Chưa kiểm: điện thoại thật, iOS, máy chủ thật, chụp bằng máy ảnh, trả lại AI và đóng hội thoại trên máy ảo, TalkBack/VoiceOver, hội thoại rất dài trên máy yếu. Bản phát hành chưa có khoá ký riêng.
+- Đăng nhập sai và đúng, giữ phiên khi mở lại, hộp thư, tìm, mất mạng, đăng xuất.
+- Tiếp nhận, trả lại AI, đóng, giao đồng nghiệp, ghi chú, gửi tin lỗi rồi gửi lại.
+- Gửi ảnh từ thư viện và máy ảnh, gửi PDF; Messenger tách tệp và chữ thành hai tin; Telegram không có nút đính kèm.
+- Zalo cá nhân: duyệt nháp, gửi chữ, mất phản hồi (khách nhận một lần), kết quả chưa rõ, gửi lỗi.
 
-Để đợt sau: gửi tệp (PDF...), thông báo đẩy, đăng nhập SSO, giao người, trả lời Zalo cá nhân, bố cục hai cột trên máy tính bảng.
+Chưa kiểm: điện thoại thật, iOS, máy chủ thật, tài khoản Zalo thật, mở lại hội thoại và bỏ nháp trên máy ảo, TalkBack/VoiceOver, hội thoại rất dài trên máy yếu. Bản phát hành chưa có khoá ký riêng.
+
+Giới hạn đã biết: trên Android, tệp rất lớn được nạp vào bộ nhớ trước khi app kiểm dung lượng; một tệp không đọc được làm hỏng cả lượt chọn.
+
+Để đợt sau: thông báo đẩy, đăng nhập SSO, gửi ảnh qua Zalo cá nhân, giao cho nhóm, bố cục hai cột trên máy tính bảng.
