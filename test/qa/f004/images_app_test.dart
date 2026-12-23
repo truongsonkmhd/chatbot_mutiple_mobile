@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:chatbot_mutiple_mobile/data/device_image_library.dart';
-import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/composer.dart';
 import 'package:chatbot_mutiple_mobile/ui/conversation/thread_notice.dart';
@@ -37,7 +37,7 @@ Uint8List jpeg(
   ...trailer,
 ]);
 
-OutgoingImage photo(String tag, {int padding = 0}) => OutgoingImage(
+OutgoingAttachment photo(String tag, {int padding = 0}) => OutgoingAttachment(
   bytes: jpeg(tag, padding: padding),
   filename: 'anh-1.jpg',
   contentType: 'image/jpeg',
@@ -47,7 +47,7 @@ String? tagOf(List<int> bytes) =>
     RegExp('<(.+?)>').firstMatch(latin1.decode(bytes))?.group(1);
 
 /// Giữ kết quả chọn ảnh lại tới khi test cho về.
-final class HeldLibrary implements ImageLibrary {
+final class HeldLibrary extends Fake implements ImageLibrary {
   final gate = Completer<PickedImages>();
   int calls = 0;
 
@@ -103,7 +103,7 @@ void main() {
   }
 
   Future<void> choose(QaApp app, [String from = 'Chọn từ thư viện']) async {
-    await app.tester.tap(find.byTooltip('Thêm ảnh'));
+    await app.tester.tap(find.byTooltip('Thêm ảnh hoặc tệp'));
     await app.settle();
     await app.tester.tap(find.text(from));
     await app.settle();
@@ -227,8 +227,8 @@ void main() {
   ) async {
     final app = await holding(tester);
     await attach(app, ['a', 'b', 'c']);
-    expect(find.text('Đã đủ 3 ảnh cho một tin.'), findsOneWidget);
-    expect(find.byTooltip('Thêm ảnh'), findsNothing);
+    expect(find.text('Đã đủ 3 ảnh, tệp cho một tin.'), findsOneWidget);
+    expect(find.byTooltip('Thêm ảnh hoặc tệp'), findsNothing);
     final thumbs = find.descendant(
       of: find.byType(Composer),
       matching: find.byType(Image),
@@ -248,7 +248,7 @@ void main() {
     tester,
   ) async {
     final app = await holding(tester);
-    final add = find.byTooltip('Thêm ảnh');
+    final add = find.byTooltip('Thêm ảnh hoặc tệp');
     app.images.next = PickedImages([photo('a')]);
     await tester.tap(add);
     await tester.tap(add, warnIfMissed: false);
@@ -820,7 +820,7 @@ void main() {
     await attach(app, ['a', 'b', 'c']);
     expect(find.bySemanticsLabel(RegExp(r'^Ảnh \d, bỏ$')), findsNWidgets(3));
     final targets = [
-      find.byTooltip('Đã đủ 3 ảnh cho một tin.'),
+      find.byTooltip('Đã đủ 3 ảnh, tệp cho một tin.'),
       find.byTooltip('Gửi'),
       for (final image
           in find

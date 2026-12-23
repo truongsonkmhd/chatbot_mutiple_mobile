@@ -103,7 +103,8 @@ final class ApiTransport {
       403 => ForbiddenFailure(detail),
       404 => NotFoundFailure(detail),
       409 => ConflictFailure(detail),
-      422 => ValidationFailure(detail),
+      // 413: tin quá nặng, gửi lại y nguyên cũng vô ích.
+      413 || 422 => ValidationFailure(detail),
       429 => RateLimitedFailure(detail),
       _ => const UnexpectedResponseFailure(),
     };
@@ -151,8 +152,8 @@ final class ApiClient {
   /// Cho thao tác gửi tới khách: gửi tin và đóng hội thoại.
   static const customerSendTimeout = Duration(seconds: 60);
 
-  /// Cho tin có ảnh.
-  static const imageSendTimeout = Duration(seconds: 180);
+  /// Cho tin có ảnh hoặc tệp.
+  static const attachmentSendTimeout = Duration(seconds: 180);
 
   final AppConfig config;
   final ApiAuthRepository _auth;

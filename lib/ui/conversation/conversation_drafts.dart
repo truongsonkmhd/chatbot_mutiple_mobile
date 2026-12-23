@@ -1,4 +1,4 @@
-import '../../models/outgoing_image.dart';
+import '../../models/outgoing_attachment.dart';
 import '../../repositories/auth_repository.dart';
 
 /// Nháp theo hội thoại, chỉ trong bộ nhớ. Hết phiên thì giữ cho đúng người
@@ -17,7 +17,7 @@ class ConversationDrafts {
 
   final AuthRepository _auth;
   final Map<String, String> _texts = {};
-  final Map<String, List<OutgoingImage>> _images = {};
+  final Map<String, List<OutgoingAttachment>> _attachments = {};
   final Map<String, String> _notes = {};
   final Map<String, int> _unsureNotes = {};
   String? _userId;
@@ -54,20 +54,23 @@ class ConversationDrafts {
     }
   }
 
-  List<OutgoingImage> readImages(String sessionId) =>
-      _images[sessionId] ?? const [];
+  List<OutgoingAttachment> readAttachments(String sessionId) =>
+      _attachments[sessionId] ?? const [];
 
-  void writeImages(String sessionId, List<OutgoingImage> images) {
-    if (images.isEmpty) {
-      _images.remove(sessionId);
+  void writeAttachments(
+    String sessionId,
+    List<OutgoingAttachment> attachments,
+  ) {
+    if (attachments.isEmpty) {
+      _attachments.remove(sessionId);
     } else {
-      _images[sessionId] = images;
+      _attachments[sessionId] = attachments;
     }
   }
 
   void _clear() {
     _texts.clear();
-    _images.clear();
+    _attachments.clear();
     _notes.clear();
     _unsureNotes.clear();
   }

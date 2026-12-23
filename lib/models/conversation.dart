@@ -1,4 +1,5 @@
 import 'message.dart';
+import 'outgoing_attachment.dart';
 import 'user.dart';
 
 enum ConversationStatus {
@@ -11,6 +12,26 @@ enum ConversationStatus {
   final String wire;
   static ConversationStatus fromWire(Object? value) =>
       values.firstWhere((e) => e.wire == value, orElse: () => unknown);
+}
+
+/// Những gì nhân viên đính kèm được cho khách ở một kênh.
+enum AttachmentSupport {
+  none,
+  images,
+  imagesAndFiles;
+
+  /// Kênh lạ thì coi như không nhận.
+  static AttachmentSupport of(String channel) => switch (channel) {
+    'web' || 'messenger' => imagesAndFiles,
+    'instagram' => images,
+    _ => none,
+  };
+
+  bool accepts(OutgoingAttachment attachment) => switch (this) {
+    none => false,
+    images => attachment.isImage,
+    imagesAndFiles => true,
+  };
 }
 
 enum ConversationHandler {
@@ -117,6 +138,10 @@ abstract base class Conversation {
   bool get aiPauseHasNoEnd => (aiPausedUntil?.toUtc().year ?? 0) >= 9999;
 
   bool get isReadOnlyChannel => channel == 'zalo_personal';
+  AttachmentSupport get attachmentSupport => AttachmentSupport.of(channel);
+
+  /// Kênh gửi đính kèm và chữ thành hai tin riêng.
+  bool get sendsTextApart => channel == 'messenger' || channel == 'instagram';
   bool get aiAvailable =>
       agent.id != null && agent.aiRepliesEnabled && channelAiEnabled != false;
 

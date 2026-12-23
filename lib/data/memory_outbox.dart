@@ -7,15 +7,15 @@ import 'package:flutter/foundation.dart';
 import '../core/clock.dart';
 import '../core/failure.dart';
 import '../models/message.dart';
-import '../models/outgoing_image.dart';
+import '../models/outgoing_attachment.dart';
 import '../models/outgoing_message.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/conversation_repository.dart';
 import '../repositories/outbox.dart';
 
 /// [undelivered] là đã chắc tin không tới khách.
-typedef _Held = ({List<OutgoingImage> images, bool undelivered});
-typedef _HeldImages = Map<String, _Held>;
+typedef _Held = ({List<OutgoingAttachment> attachments, bool undelivered});
+typedef _HeldAttachments = Map<String, _Held>;
 
 /// Tin đang gửi, chỉ giữ trong bộ nhớ.
 ///
@@ -47,12 +47,12 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   /// Tin chưa gửi của phiên vừa hết hạn; không hiện, không gửi.
   List<OutgoingMessage> _kept = [];
 
-  /// Ảnh của tin [reconcile] đã gỡ mà không tới khách, hoặc chưa biết có tới
-  /// không, để còn soạn lại. Cũ trước.
-  final _HeldImages _held = {};
+  /// Đính kèm của tin [reconcile] đã gỡ mà không tới khách, hoặc chưa biết có
+  /// tới không, để còn soạn lại. Cũ trước.
+  final _HeldAttachments _held = {};
 
   /// [_held] của phiên vừa hết hạn; chưa ai được xem.
-  _HeldImages _keptHeld = {};
+  _HeldAttachments _keptHeld = {};
 
   static const _maxHeld = 10;
 
@@ -76,50 +76,90 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   void send(
     String sessionId,
     String text, {
-    List<OutgoingImage> images = const [],
+    List<OutgoingAttachment> attachments = const [],
+    bool textApart = false,
   }) {
-    if (images.length > OutgoingImage.maxPerMessage) {
-      throw ArgumentError.value(images.length, 'images', 'quá nhiều ảnh');
+    if (attachments.length > OutgoingAttachment.maxPerMessage) {
+      throw ArgumentError.value(
+        attachments.length,
+        'attachments',
+        'quá nhiều đính kèm',
+      );
     }
     final blank = text.trim().isEmpty;
-    if (_disposed || blank && images.isEmpty) return;
-    _start(
-      OutgoingMessage(
-        clientId: _uuidV4(),
-        sessionId: sessionId,
-        text: blank ? '' : text,
-        createdAt: _clock.now(),
-        images: List.unmodifiable(images),
-      ),
+    if (_disposed || blank && attachments.isEmpty) return;
+    final now = _clock.now();
+    OutgoingMessage create(
+      String text, {
+      List<OutgoingAttachment> attachments = const [],
+      String? after,
+    }) => OutgoingMessage(
+      clientId: _uuidV4(),
+      sessionId: sessionId,
+      text: text,
+      createdAt: now,
+      attachments: attachments,
+      after: after,
     );
+    final files = List<OutgoingAttachment>.unmodifiable(attachments);
+    if (!textApart || blank || files.isEmpty) {
+      _start([create(blank ? '' : text, attachments: files)]);
+      return;
+    }
+    final first = create('', attachments: files);
+    _start([first, create(text, after: first.clientId)]);
   }
 
   @override
-  List<OutgoingImage> imagesOf(String clientId) =>
-      _messages[clientId]?.images ?? _held[clientId]?.images ?? const [];
+  List<OutgoingAttachment> attachmentsOf(String clientId) =>
+      _messages[clientId]?.attachments ??
+      _held[clientId]?.attachments ??
+      const [];
 
   @override
   void retry(String clientId) {
     final message = _messages[clientId];
-    if (_disposed || message?.status != OutgoingStatus.notSent) return;
-    _start(
-      OutgoingMessage(
-        clientId: clientId,
-        sessionId: message!.sessionId,
-        text: message.text,
-        createdAt: message.createdAt,
-        images: message.images,
-        maybeDelivered:
-            message.maybeDelivered || message.failure is! RejectedFailure,
-      ),
-    );
+    if (_disposed ||
+        message == null ||
+        message.status != OutgoingStatus.notSent) {
+      return;
+    }
+    final first = _messages[message.after];
+    if (first != null &&
+        first.status == OutgoingStatus.notSent &&
+        first.failure is! ValidationFailure) {
+      retry(first.clientId);
+      return;
+    }
+    _start([
+      // Tin đính kèm không gửi lại được nữa thì tin chữ đi một mình.
+      _again(message, after: null),
+      for (final other in _messages.values)
+        if (other.after == clientId && other.status == OutgoingStatus.notSent)
+          _again(other, after: clientId),
+    ]);
   }
+
+  static OutgoingMessage _again(
+    OutgoingMessage message, {
+    required String? after,
+  }) => OutgoingMessage(
+    clientId: message.clientId,
+    sessionId: message.sessionId,
+    text: message.text,
+    createdAt: message.createdAt,
+    attachments: message.attachments,
+    maybeDelivered:
+        message.maybeDelivered ||
+        !message.isHeldBack && message.failure is! RejectedFailure,
+    after: after,
+  );
 
   @override
   void discard(String clientId) {
     if (_disposed) return;
-    final images = _held.remove(clientId);
-    if (_messages.remove(clientId) != null || images != null) {
+    final attachments = _held.remove(clientId);
+    if (_messages.remove(clientId) != null || attachments != null) {
       notifyListeners();
     }
   }
@@ -174,7 +214,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
       _ => <OutgoingMessage>[],
     };
     if (_auth.state case SignedOut(reason: SignedOutReason.expired)) {
-      // Chữ đã có trên server, máy chỉ còn giữ ảnh.
+      // Chữ đã có trên server, máy chỉ còn giữ đính kèm.
       for (final message in _messages.values) {
         if (message.status == OutgoingStatus.undelivered) {
           _hold(message, undelivered: true);
@@ -213,10 +253,11 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
           sessionId: message.sessionId,
           text: message.text,
           createdAt: message.createdAt,
-          images: message.images,
+          attachments: message.attachments,
           status: OutgoingStatus.notSent,
           failure: const UnexpectedResponseFailure(),
           maybeDelivered: true,
+          after: message.after,
         );
 
   void _reset() {
@@ -232,9 +273,9 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   }
 
   void _hold(OutgoingMessage message, {required bool undelivered}) {
-    if (message.images.isEmpty) return;
+    if (message.attachments.isEmpty) return;
     _held[message.clientId] = (
-      images: message.images,
+      attachments: message.attachments,
       undelivered: undelivered,
     );
     if (_held.length > _maxHeld) _held.remove(_held.keys.first);
@@ -242,7 +283,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
 
   void _confirmUndelivered(String? clientId) {
     if (_held[clientId] case final held?) {
-      _held[clientId!] = (images: held.images, undelivered: true);
+      _held[clientId!] = (attachments: held.attachments, undelivered: true);
     }
   }
 
@@ -256,15 +297,20 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
     }
   }
 
-  void _start(OutgoingMessage message) {
-    _messages[message.clientId] = message;
-    final running = _queues[message.sessionId];
+  /// Các tin của cùng một hội thoại, gửi lần lượt.
+  void _start(List<OutgoingMessage> messages) {
+    final sessionId = messages.first.sessionId;
+    final ids = [for (final message in messages) message.clientId];
+    _messages.addAll({
+      for (final message in messages) message.clientId: message,
+    });
+    final running = _queues[sessionId];
     if (running != null) {
-      running.add(message.clientId);
+      running.addAll(ids);
     } else {
-      final queue = Queue.of([message.clientId]);
-      _queues[message.sessionId] = queue;
-      unawaited(_drain(message.sessionId, queue));
+      final queue = Queue.of(ids);
+      _queues[sessionId] = queue;
+      unawaited(_drain(sessionId, queue));
     }
     notifyListeners();
   }
@@ -272,12 +318,32 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
   Future<void> _drain(String sessionId, Queue<String> queue) async {
     // Để người nghe thấy tin trước khi có kết quả.
     await Future<void>.value();
+    // Tin gần nhất không tới được khách.
+    String? failedId;
     while (queue.isNotEmpty) {
       // Đã bị gỡ trong lúc chờ thì bỏ qua.
       final message = _messages[queue.removeFirst()];
       if (message == null) continue;
+      if (message.after != null && message.after == failedId) {
+        _messages[message.clientId] = OutgoingMessage(
+          clientId: message.clientId,
+          sessionId: message.sessionId,
+          text: message.text,
+          createdAt: message.createdAt,
+          attachments: message.attachments,
+          status: OutgoingStatus.notSent,
+          maybeDelivered: message.maybeDelivered,
+          after: message.after,
+        );
+        notifyListeners();
+        continue;
+      }
       final epoch = _epoch;
       final result = await _attempt(message);
+      if (result.status != OutgoingStatus.sent ||
+          (_held[message.clientId]?.undelivered ?? false)) {
+        failedId = message.clientId;
+      }
       // Gỡ trong lúc gửi, đăng xuất hoặc dispose: không thêm lại.
       if (!identical(_messages[message.clientId], message)) {
         if (_epoch == epoch) _settleHeld(result);
@@ -299,12 +365,13 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
       sessionId: message.sessionId,
       text: message.text,
       createdAt: message.createdAt,
-      images: message.images,
+      attachments: message.attachments,
       status: status,
       failure: failure,
       serverMessage: reply?.message,
       deliveryError: reply?.deliveryError,
       maybeDelivered: message.maybeDelivered,
+      after: message.after,
     );
 
     try {
@@ -312,7 +379,7 @@ final class MemoryOutbox extends ChangeNotifier implements Outbox {
         message.sessionId,
         clientId: message.clientId,
         text: message.text,
-        images: message.images,
+        attachments: message.attachments,
       );
       // Xét cả lỗi kèm phản hồi lẫn trạng thái trên chính tin.
       final undelivered =

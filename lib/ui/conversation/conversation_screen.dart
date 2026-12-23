@@ -8,7 +8,7 @@ import '../../core/clock.dart';
 import '../../core/failure.dart';
 import '../../models/conversation.dart';
 import '../../models/message.dart';
-import '../../models/outgoing_image.dart';
+import '../../models/outgoing_attachment.dart';
 import '../../models/outgoing_message.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
@@ -28,7 +28,7 @@ import 'teammate_sheet.dart';
 import 'thread_items.dart';
 import 'thread_notice.dart';
 
-enum _ImageSource { library, camera }
+enum _Source { library, camera, files }
 
 class ConversationScreen extends StatefulWidget {
   const ConversationScreen({
@@ -80,14 +80,15 @@ class _ConversationScreenState extends State<ConversationScreen> {
   bool _follow = true;
   bool _confirming = false;
 
-  /// Ảnh sẽ đi cùng tin đang soạn.
-  late List<OutgoingImage> _images;
+  /// Ảnh và tệp sẽ đi cùng tin đang soạn.
+  late List<OutgoingAttachment> _attachments;
 
-  /// Từ lúc mở bảng chọn tới khi có ảnh: chỉ một lượt mỗi lúc.
+  /// Từ lúc mở bảng chọn tới khi có kết quả: chỉ một lượt mỗi lúc.
   bool _picking = false;
 
-  /// Đang chờ ảnh từ máy: khoá Gửi để ảnh không rơi sang tin sau.
-  bool _processingImages = false;
+  /// Khác null khi đang chờ ảnh hoặc tệp từ máy: khoá Gửi để chúng không rơi
+  /// sang tin sau.
+  String? _processing;
 
   /// Báo tạm, nằm dưới khung tin nên không che nút nào.
   String? _notice;
@@ -99,7 +100,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _drafts = ConversationDrafts.of(widget.auth);
     _composer = TextEditingController(text: _drafts.read(widget.sessionId))
       ..addListener(_saveDraft);
-    _images = _drafts.readImages(widget.sessionId);
+    _attachments = _drafts.readAttachments(widget.sessionId);
     _viewModel = ConversationViewModel(
       sessionId: widget.sessionId,
       auth: widget.auth,
@@ -205,22 +206,26 @@ class _ConversationScreenState extends State<ConversationScreen> {
   // Gửi
 
   void _send() {
-    if (_processingImages) return;
+    if (_processing != null) return;
+    if (AppStrings.unsupported(_attachments, _support) case final reason?) {
+      _showMessage(reason);
+      return;
+    }
     final wasFollowing = _follow;
     _follow = true;
-    if (!_viewModel.send(_composer.text, images: _images)) {
+    if (!_viewModel.send(_composer.text, attachments: _attachments)) {
       _follow = wasFollowing;
       return;
     }
     _composer.clear();
-    _setImages(const []);
+    _setAttachments(const []);
     WidgetsBinding.instance.addPostFrameCallback((_) => _jumpToEnd());
   }
 
   void _compose(
     String text, {
-    List<OutgoingImage> images = const [],
-    bool imagesGone = false,
+    List<OutgoingAttachment> attachments = const [],
+    bool attachmentsGone = false,
     OutgoingMessage? discard,
   }) {
     if (text.isNotEmpty) {
@@ -231,15 +236,18 @@ class _ConversationScreenState extends State<ConversationScreen> {
         selection: TextSelection.collapsed(offset: combined.length),
       );
     }
-    final trimmed = _addToDraft(images);
+    final trimmed = _addToDraft(attachments);
     if (discard != null) _viewModel.discard(discard);
     final canReply = _viewModel.actions.reply;
     if (canReply) _composerFocus.requestFocus();
     _showMessages([
       // Ô soạn đang ẩn: nói rõ tin đã đi đâu.
       if (!canReply) AppStrings.movedToDraft,
-      if (imagesGone) AppStrings.imagesGone,
-      if (trimmed) AppStrings.imagesTrimmed,
+      if (attachmentsGone)
+        _support == AttachmentSupport.none
+            ? AppStrings.attachmentsUnsupported
+            : AppStrings.attachmentsGone,
+      if (trimmed) AppStrings.attachmentsTrimmed,
     ]);
   }
 
@@ -291,85 +299,117 @@ class _ConversationScreenState extends State<ConversationScreen> {
     return true;
   }
 
-  // Ảnh
+  // Ảnh và tệp
 
-  void _setImages(List<OutgoingImage> images) {
-    setState(() => _images = images);
-    _drafts.writeImages(widget.sessionId, images);
+  AttachmentSupport get _support =>
+      _viewModel.detail?.attachmentSupport ?? AttachmentSupport.none;
+
+  void _setAttachments(List<OutgoingAttachment> attachments) {
+    setState(() => _attachments = attachments);
+    _drafts.writeAttachments(widget.sessionId, attachments);
   }
 
-  /// Thêm sau ảnh đang chờ, giữ các ảnh đầu. true nếu có ảnh bị bỏ.
-  bool _addToDraft(List<OutgoingImage> images) {
-    if (images.isEmpty) return false;
+  /// Thêm sau mục đang chờ, giữ các mục đầu. true nếu có mục bị bỏ.
+  bool _addToDraft(List<OutgoingAttachment> attachments) {
+    if (attachments.isEmpty) return false;
     final all = [
-      ..._images,
-      // "Soạn lại" bấm hai lần không nhân đôi ảnh.
-      for (final image in images)
-        if (!_images.contains(image)) image,
+      ..._attachments,
+      // "Soạn lại" bấm hai lần không nhân đôi.
+      for (final attachment in attachments)
+        if (!_attachments.contains(attachment)) attachment,
     ];
-    _setImages(List.unmodifiable(all.take(OutgoingImage.maxPerMessage)));
-    return all.length > OutgoingImage.maxPerMessage;
+    _setAttachments(
+      List.unmodifiable(all.take(OutgoingAttachment.maxPerMessage)),
+    );
+    return all.length > OutgoingAttachment.maxPerMessage;
   }
 
-  Future<void> _addImages() async {
-    if (_picking || _images.length >= OutgoingImage.maxPerMessage) return;
+  Future<void> _attach() async {
+    if (_picking || _attachments.length >= OutgoingAttachment.maxPerMessage) {
+      return;
+    }
     _picking = true;
     final epoch = widget.auth.epoch;
     // Đã rời màn hoặc đổi phiên thì bỏ kết quả.
     bool abandoned() => !mounted || widget.auth.epoch != epoch;
-    var camera = false;
+    _Source? source;
     try {
-      final choice = await _askImageSource();
-      if (choice == null || abandoned()) return;
-      camera = choice == _ImageSource.camera;
-      // Nháp có thể đã nhận ảnh hoặc đã gửi trong lúc hỏi.
-      final limit = OutgoingImage.maxPerMessage - _images.length;
+      source = await _askSource();
+      if (source == null || abandoned()) return;
+      // Nháp có thể đã nhận thêm hoặc đã gửi trong lúc hỏi.
+      final limit = OutgoingAttachment.maxPerMessage - _attachments.length;
       if (limit <= 0) return;
-      final picked = await _fetchImages(camera: camera, limit: limit);
+      final (picked, problem) = await _fetch(source, limit);
       if (abandoned()) return;
-      final trimmed = _addToDraft(picked.images);
+      final trimmed = _addToDraft(picked);
       _showMessages([
-        if (picked.rejected > 0) AppStrings.imagesRejected(picked.rejected),
-        if (trimmed) AppStrings.imagesTrimmed,
-        if (picked.images.isNotEmpty && !_viewModel.actions.reply)
+        ?problem,
+        if (trimmed) AppStrings.attachmentsTrimmed,
+        if (picked.isNotEmpty && !_viewModel.actions.reply)
           AppStrings.movedToDraft,
       ]);
     } on ImagePickException catch (exception) {
       if (abandoned()) return;
       switch (exception.error) {
         case ImagePickError.permissionDenied:
-          await _showImagePermission(camera: camera);
+          await _showImagePermission(camera: source == _Source.camera);
         case ImagePickError.unreadable:
-          _showMessage(AppStrings.imagesUnreadable);
+          _showMessage(
+            source == _Source.files
+                ? AppStrings.filesUnreadable
+                : AppStrings.imagesUnreadable,
+          );
         case ImagePickError.unavailable:
-          _showUnavailable(camera: camera);
+          _showUnavailable(source);
       }
     } catch (_) {
-      if (!abandoned()) _showUnavailable(camera: camera);
+      if (!abandoned()) _showUnavailable(source);
     } finally {
       _picking = false;
     }
   }
 
-  Future<PickedImages> _fetchImages({
-    required bool camera,
-    required int limit,
-  }) async {
-    setState(() => _processingImages = true);
+  /// Những gì dùng được, và câu báo về phần bị bỏ.
+  Future<(List<OutgoingAttachment>, String?)> _fetch(
+    _Source source,
+    int limit,
+  ) async {
+    setState(
+      () => _processing = source == _Source.files
+          ? AppStrings.readingFiles
+          : AppStrings.processingImages,
+    );
     try {
-      return await (camera
+      if (source == _Source.files) {
+        final picked = await widget.images.pickFiles(limit: limit);
+        return (
+          picked.files,
+          picked.rejected.isEmpty
+              ? null
+              : AppStrings.filesRejected(picked.rejected),
+        );
+      }
+      final picked = await (source == _Source.camera
           ? widget.images.capture()
           : widget.images.pick(limit: limit));
+      return (
+        picked.images,
+        picked.rejected == 0
+            ? null
+            : AppStrings.imagesRejected(picked.rejected),
+      );
     } finally {
-      if (mounted) setState(() => _processingImages = false);
+      if (mounted) setState(() => _processing = null);
     }
   }
 
-  void _showUnavailable({required bool camera}) => _showMessage(
-    camera ? AppStrings.cameraUnavailable : AppStrings.libraryUnavailable,
-  );
+  void _showUnavailable(_Source? source) => _showMessage(switch (source) {
+    _Source.camera => AppStrings.cameraUnavailable,
+    _Source.files => AppStrings.filesUnavailable,
+    _ => AppStrings.libraryUnavailable,
+  });
 
-  Future<_ImageSource?> _askImageSource() => showModalBottomSheet<_ImageSource>(
+  Future<_Source?> _askSource() => showModalBottomSheet<_Source>(
     context: context,
     showDragHandle: true,
     builder: (context) => SafeArea(
@@ -380,13 +420,19 @@ class _ConversationScreenState extends State<ConversationScreen> {
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
               title: const Text(AppStrings.fromLibrary),
-              onTap: () => Navigator.of(context).pop(_ImageSource.library),
+              onTap: () => Navigator.of(context).pop(_Source.library),
             ),
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
               title: const Text(AppStrings.fromCamera),
-              onTap: () => Navigator.of(context).pop(_ImageSource.camera),
+              onTap: () => Navigator.of(context).pop(_Source.camera),
             ),
+            if (_support == AttachmentSupport.imagesAndFiles)
+              ListTile(
+                leading: const Icon(Icons.insert_drive_file_outlined),
+                title: const Text(AppStrings.fromFiles),
+                onTap: () => Navigator.of(context).pop(_Source.files),
+              ),
           ],
         ),
       ),
@@ -421,9 +467,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _confirming = true;
     final confirmed = await _ask(
       title: AppStrings.discardTitle,
-      body: message.images.isEmpty
+      body: message.attachments.isEmpty
           ? AppStrings.discardBody
-          : AppStrings.discardBodyWithImages(message.images.length),
+          : AppStrings.discardBodyWith(message.attachments),
       button: AppStrings.discard,
     );
     _confirming = false;
@@ -808,11 +854,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
             enabled: _viewModel.running == null,
             maxHeight: height * (typingInShortSpace ? .75 : .5),
             onSend: _send,
-            images: _images,
-            processingImages: _processingImages,
-            onAddImage: () => unawaited(_addImages()),
-            onRemoveImage: (image) => _setImages(
-              List.unmodifiable(_images.where((other) => other != image)),
+            attachments: _attachments,
+            support: detail.attachmentSupport,
+            processing: _processing,
+            onAdd: () => unawaited(_attach()),
+            onRemove: (attachment) => _setAttachments(
+              List.unmodifiable(
+                _attachments.where((other) => other != attachment),
+              ),
             ),
           ),
       ],
@@ -924,7 +973,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
           canReply: canReply,
           busy: _viewModel.running != null,
           onResend: _viewModel.resend,
-          keptImages: widget.outbox.imagesOf,
+          keptAttachments: widget.outbox.attachmentsOf,
           onCompose: _compose,
           onDiscard: (message) => unawaited(_discard(message)),
         );

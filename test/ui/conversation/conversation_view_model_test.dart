@@ -5,7 +5,7 @@ import 'package:chatbot_mutiple_mobile/app/strings.dart';
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/models/message.dart';
-import 'package:chatbot_mutiple_mobile/models/outgoing_image.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_message.dart';
 import 'package:chatbot_mutiple_mobile/models/user.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
@@ -424,18 +424,44 @@ void main() {
     expect(vm.send('a' * 20001), isFalse);
     expect(vm.send(' chào '), isTrue);
     expect(outbox.sent.single.text, 'chào');
-    final photo = OutgoingImage(
+    final photo = OutgoingAttachment(
       bytes: Uint8List(1),
       filename: 'anh-1.png',
       contentType: 'image/png',
     );
-    expect(vm.send('', images: List.filled(4, photo)), isFalse);
-    expect(vm.send(' ', images: [photo]), isTrue);
+    expect(vm.send('', attachments: List.filled(4, photo)), isFalse);
+    expect(vm.send(' ', attachments: [photo]), isTrue);
     expect(outbox.sent.last.text, '');
-    expect(outbox.sentImages.last, [photo]);
+    expect(outbox.sentAttachments.last, [photo]);
     repo.detail = testDetail();
     await poll();
     expect(vm.send('chào'), isFalse);
+    vm.dispose();
+  });
+
+  test('đính kèm theo kênh: chặn thứ kênh không nhận, báo có tách', () async {
+    OutgoingAttachment item(String contentType) => OutgoingAttachment(
+      bytes: Uint8List(1),
+      filename: 'x',
+      contentType: contentType,
+    );
+    final image = item('image/png');
+    final file = item('application/pdf');
+    await start();
+    for (final (channel, sendsImage, sendsFile, apart) in [
+      ('web', true, true, false),
+      ('messenger', true, true, true),
+      ('instagram', true, false, true),
+      ('whatsapp', false, false, false),
+      ('kenh-la', false, false, false),
+    ]) {
+      repo.detail = testDetail(userId: myUserId, channel: channel);
+      await poll();
+      expect(vm.send('a', attachments: [image]), sendsImage, reason: channel);
+      expect(vm.send('a', attachments: [image, file]), sendsFile);
+      if (sendsImage) expect(outbox.sentApart.last, apart, reason: channel);
+      expect(vm.send('chỉ chữ'), isTrue);
+    }
     vm.dispose();
   });
 

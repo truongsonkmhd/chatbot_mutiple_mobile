@@ -1,12 +1,15 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
-import '../../models/outgoing_image.dart';
+import '../../models/conversation.dart';
+import '../../models/outgoing_attachment.dart';
 import 'message_attachments.dart';
 
-/// Ô soạn. Chữ nằm ở [controller], ảnh ở màn hình, nên không mất khi ô bị ẩn.
+/// Ô soạn. Chữ nằm ở [controller], đính kèm ở màn hình, nên không mất khi ô bị ẩn.
 class Composer extends StatelessWidget {
   const Composer({
     super.key,
@@ -15,10 +18,11 @@ class Composer extends StatelessWidget {
     required this.enabled,
     required this.maxHeight,
     required this.onSend,
-    required this.images,
-    required this.processingImages,
-    required this.onAddImage,
-    required this.onRemoveImage,
+    required this.attachments,
+    required this.support,
+    required this.processing,
+    required this.onAdd,
+    required this.onRemove,
   });
 
   final TextEditingController controller;
@@ -28,13 +32,17 @@ class Composer extends StatelessWidget {
   final bool enabled;
   final VoidCallback onSend;
 
-  /// Ảnh sẽ đi cùng tin này.
-  final List<OutgoingImage> images;
+  /// Ảnh và tệp sẽ đi cùng tin này.
+  final List<OutgoingAttachment> attachments;
 
-  /// Đang chờ ảnh từ máy: chưa gửi và chưa thêm tiếp được.
-  final bool processingImages;
-  final VoidCallback onAddImage;
-  final ValueChanged<OutgoingImage> onRemoveImage;
+  /// Kênh này nhận gì. Không nhận thì không có nút thêm.
+  final AttachmentSupport support;
+
+  /// Khác null khi đang chờ ảnh hoặc tệp từ máy: chưa gửi và chưa thêm tiếp
+  /// được.
+  final String? processing;
+  final VoidCallback onAdd;
+  final ValueChanged<OutgoingAttachment> onRemove;
 
   /// Chỗ dành cho ô soạn; thiếu chỗ thì ô thấp lại và cuộn bên trong.
   final double maxHeight;
@@ -45,12 +53,18 @@ class Composer extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final largeText = scaler.scale(10) >= 13;
     final most = largeText ? 3 : 5;
-    final full = images.length >= OutgoingImage.maxPerMessage;
-    final note = processingImages
-        ? AppStrings.processingImages
-        : full
-        ? AppStrings.imageLimitReached
-        : null;
+    final full = attachments.length >= OutgoingAttachment.maxPerMessage;
+    final imagesOnly = support == AttachmentSupport.images;
+    final locked =
+        processing ??
+        (full
+            ? imagesOnly
+                  ? AppStrings.imageLimitReached
+                  : AppStrings.attachmentLimitReached
+            : null);
+    // Nháp có thứ kênh không nhận: để người dùng tự bỏ. Bấm Gửi cũng báo.
+    final note =
+        processing ?? AppStrings.unsupported(attachments, support) ?? locked;
     return ValueListenableBuilder(
       valueListenable: controller,
       builder: (context, value, _) {
@@ -58,8 +72,8 @@ class Composer extends StatelessWidget {
         final tooLong = length > AppStrings.messageMaxLength;
         final canSend =
             enabled &&
-            !processingImages &&
-            (length > 0 || images.isNotEmpty) &&
+            processing == null &&
+            (length > 0 || attachments.isNotEmpty) &&
             !tooLong;
         final showCounter = length >= AppStrings.messageCounterFrom;
         // Lề quanh ô, lề trong ô, rồi tới dòng đếm.
@@ -67,30 +81,43 @@ class Composer extends StatelessWidget {
         final line = scaler.scale(16) * 1.45;
         var room =
             maxHeight - 42 - (showCounter ? smallLine + AppSpacing.xs : 0);
-        // Chữ đang gõ được ưu tiên: thiếu chiều cao thì ảnh nằm cùng hàng với
-        // ô chữ, rồi mới tới câu báo. Nhãn nút thêm luôn có câu đó.
-        const stripHeight = _Thumbnail.size + AppSpacing.xs;
-        final stripAbove = images.isNotEmpty && room - stripHeight >= line;
+        // Chữ đang gõ được ưu tiên: thiếu chiều cao thì đính kèm nằm cùng hàng với
+        // ô chữ, rồi mới tới câu báo. Nhãn nút thêm nói luôn vì sao khoá.
+        final cardHeight = attachments.every((a) => a.isImage)
+            ? _Thumbnail.size
+            : max(_Thumbnail.size, smallLine * 2 + AppSpacing.sm);
+        final stripHeight = cardHeight + AppSpacing.xs;
+        final stripAbove = attachments.isNotEmpty && room - stripHeight >= line;
         if (stripAbove) room -= stripHeight;
         final noteHeight = smallLine * (largeText ? 2 : 1) + AppSpacing.xs;
         final showNote =
             note != null &&
-            (images.isEmpty || stripAbove) &&
+            (attachments.isEmpty || stripAbove) &&
             room - noteHeight >= line;
         if (showNote) room -= noteHeight;
         final lines = (room / line).floor();
+        var photos = 0;
         final strip = SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
             spacing: AppSpacing.sm,
             children: [
-              for (final (index, image) in images.indexed)
-                _Thumbnail(
-                  key: ObjectKey(image),
-                  image: image,
-                  number: index + 1,
-                  onRemove: () => onRemoveImage(image),
-                ),
+              for (final attachment in attachments)
+                if (attachment.isImage)
+                  _Thumbnail(
+                    key: ObjectKey(attachment),
+                    image: attachment,
+                    number: ++photos,
+                    onRemove: () => onRemove(attachment),
+                  )
+                else
+                  _FileCard(
+                    key: ObjectKey(attachment),
+                    file: attachment,
+                    height: stripAbove ? cardHeight : _Thumbnail.size,
+                    showInfo: stripAbove,
+                    onRemove: () => onRemove(attachment),
+                  ),
             ],
           ),
         );
@@ -118,20 +145,27 @@ class Composer extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 spacing: AppSpacing.sm,
                 children: [
-                  IconButton(
-                    // Khoá thì nhãn nói luôn lý do.
-                    tooltip: note ?? AppStrings.addImage,
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size.square(AppSizes.minTouch),
+                  if (support != AttachmentSupport.none)
+                    IconButton(
+                      // Khoá thì nhãn nói luôn lý do.
+                      tooltip:
+                          locked ??
+                          (imagesOnly
+                              ? AppStrings.addImage
+                              : AppStrings.addAttachment),
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(AppSizes.minTouch),
+                      ),
+                      onPressed: locked == null ? onAdd : null,
+                      icon: Icon(
+                        processing != null
+                            ? Icons.hourglass_top
+                            : imagesOnly
+                            ? Icons.add_photo_alternate_outlined
+                            : Icons.attach_file,
+                      ),
                     ),
-                    onPressed: note == null ? onAddImage : null,
-                    icon: Icon(
-                      processingImages
-                          ? Icons.hourglass_top
-                          : Icons.add_photo_alternate_outlined,
-                    ),
-                  ),
-                  if (images.isNotEmpty && !stripAbove)
+                  if (attachments.isNotEmpty && !stripAbove)
                     ConstrainedBox(
                       constraints: BoxConstraints(
                         maxWidth: MediaQuery.sizeOf(context).width * .3,
@@ -219,13 +253,12 @@ class _Thumbnail extends StatelessWidget {
 
   static const size = 56.0;
 
-  final OutgoingImage image;
+  final OutgoingAttachment image;
   final int number;
   final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Semantics(
       container: true,
       button: true,
@@ -237,24 +270,103 @@ class _Thumbnail extends StatelessWidget {
         child: Stack(
           children: [
             MemoryPhoto(image: image, size: const Size.square(size)),
-            Positioned(
-              top: 2,
-              right: 2,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: scheme.inverseSurface,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.close,
-                  size: 20,
-                  color: scheme.onInverseSurface,
-                ),
-              ),
-            ),
+            const Positioned(top: 2, right: 2, child: _RemoveIcon()),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Thẻ tên và dung lượng tệp; chạm vào là bỏ.
+class _FileCard extends StatelessWidget {
+  const _FileCard({
+    super.key,
+    required this.file,
+    required this.height,
+    required this.showInfo,
+    required this.onRemove,
+  });
+
+  static const _maxWidth = 220.0;
+
+  final OutgoingAttachment file;
+  final double height;
+
+  /// false khi thiếu chiều cao: chỉ hiện tên.
+  final bool showInfo;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    final style = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: colors.text2);
+    return Semantics(
+      container: true,
+      button: true,
+      label: AppStrings.removeFile(file),
+      onTap: onRemove,
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onRemove,
+        child: Container(
+          height: height,
+          constraints: const BoxConstraints(maxWidth: _maxWidth),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: colors.teamBubble,
+            border: Border.all(color: colors.teamBubbleBorder),
+            borderRadius: BorderRadius.circular(AppRadius.bubbleTail),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppSpacing.sm,
+            children: [
+              Icon(
+                Icons.insert_drive_file_outlined,
+                size: 20,
+                color: colors.text2,
+              ),
+              Flexible(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final line in [
+                      file.filename,
+                      if (showInfo) AppStrings.fileInfo(file),
+                    ])
+                      Text(
+                        line,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: style,
+                      ),
+                  ],
+                ),
+              ),
+              const _RemoveIcon(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RemoveIcon extends StatelessWidget {
+  const _RemoveIcon();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.inverseSurface,
+        shape: BoxShape.circle,
+      ),
+      child: Icon(Icons.close, size: 20, color: scheme.onInverseSurface),
     );
   }
 }

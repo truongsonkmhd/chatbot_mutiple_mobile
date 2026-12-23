@@ -1,7 +1,7 @@
 import '../core/failure.dart';
 import 'conversation.dart';
 import 'message.dart';
-import 'outgoing_image.dart';
+import 'outgoing_attachment.dart';
 
 enum OutgoingStatus { sending, notSent, sent, undelivered }
 
@@ -11,18 +11,19 @@ final class OutgoingMessage {
     required this.sessionId,
     required this.text,
     required this.createdAt,
-    this.images = const [],
+    this.attachments = const [],
     this.status = OutgoingStatus.sending,
     this.failure,
     this.serverMessage,
     this.deliveryError,
     this.maybeDelivered = false,
+    this.after,
   });
   final String clientId;
   final String sessionId;
   final String text;
   final DateTime createdAt;
-  final List<OutgoingImage> images;
+  final List<OutgoingAttachment> attachments;
   final OutgoingStatus status;
   final AppFailure? failure;
   final Message? serverMessage;
@@ -31,6 +32,13 @@ final class OutgoingMessage {
   /// Một lần gửi trước không rõ kết quả nên tin có thể đã tới nơi, dù lần gửi
   /// lại sau đó bị từ chối. Khi đó không được soạn lại thành tin mới.
   final bool maybeDelivered;
+
+  /// client_id của tin đính kèm phải tới khách trước tin chữ này.
+  final String? after;
+
+  /// Chưa gửi lần nào vì tin [after] không tới được khách.
+  bool get isHeldBack =>
+      status == OutgoingStatus.notSent && failure == null && after != null;
 }
 
 sealed class ThreadEntry {
