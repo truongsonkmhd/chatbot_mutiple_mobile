@@ -84,6 +84,14 @@ final class ApiConversationRepository implements ConversationRepository {
   );
 
   @override
+  Future<ConversationDetail> addNote(
+    String sessionId, {
+    required String body,
+    required String currentUserId,
+    required Set<int> knownNoteIds,
+  }) => throw UnimplementedError();
+
+  @override
   Future<ReplyResult> sendMessage(
     String sessionId, {
     required String clientId,

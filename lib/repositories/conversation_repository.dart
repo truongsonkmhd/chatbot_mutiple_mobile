@@ -19,6 +19,18 @@ abstract interface class ConversationRepository {
     String sessionId, {
     required String currentUserId,
   });
+
+  /// Lưu ghi chú nội bộ rồi trả hội thoại đã có ghi chú đó.
+  ///
+  /// Không tự gửi lại. Khi không rõ kết quả thì đọc lại và tìm ghi chú của
+  /// [currentUserId] cùng nội dung, không nằm trong [knownNoteIds]; không thấy
+  /// thì ném lỗi gốc.
+  Future<ConversationDetail> addNote(
+    String sessionId, {
+    required String body,
+    required String currentUserId,
+    required Set<int> knownNoteIds,
+  });
   Future<ReplyResult> sendMessage(
     String sessionId, {
     required String clientId,

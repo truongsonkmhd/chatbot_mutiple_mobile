@@ -252,6 +252,27 @@ class FakeConversationRepository implements ConversationRepository {
     return onReopen(sessionId);
   }
 
+  final List<({String body, String currentUserId, Set<int> knownNoteIds})>
+  noteCalls = [];
+  late Future<ConversationDetail> Function(String body) onAddNote = (_) async =>
+      detail;
+
+  @override
+  Future<ConversationDetail> addNote(
+    String sessionId, {
+    required String body,
+    required String currentUserId,
+    required Set<int> knownNoteIds,
+  }) {
+    calls.add('addNote');
+    noteCalls.add((
+      body: body,
+      currentUserId: currentUserId,
+      knownNoteIds: knownNoteIds,
+    ));
+    return onAddNote(body);
+  }
+
   @override
   Future<ReplyResult> sendMessage(
     String sessionId, {
