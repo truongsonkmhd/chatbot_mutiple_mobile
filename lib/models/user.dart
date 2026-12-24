@@ -61,6 +61,7 @@ final class AppUser {
 
   bool get canViewTickets => _any(const ['view_tickets', 'manage_tickets']);
   bool get canManageTickets => _any(const ['manage_tickets']);
+  bool get canViewAnalytics => _any(const ['view_analytics']);
 
   /// Không có thì chỉ xem được hội thoại của mình hoặc chưa ai giữ.
   bool get canViewAllChats => _any(const ['view_all_chats']);
