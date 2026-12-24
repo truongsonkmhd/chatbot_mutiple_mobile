@@ -9,6 +9,9 @@ import '../core/clock.dart';
 import '../core/failure.dart';
 import 'api_auth_repository.dart';
 
+/// Một tệp gửi bằng biểu mẫu nhiều phần.
+typedef FormFile = ({String field, String filename, Uint8List bytes});
+
 /// Gửi một request và đổi mọi lỗi sang [AppFailure]. Không biết gì về phiên.
 ///
 /// Không giữ cookie, không theo chuyển hướng, không ghi log: header, nội dung
@@ -25,7 +28,7 @@ final class ApiTransport {
   final Clock clock;
 
   /// Trả phản hồi 2xx; mã khác thì ném lỗi. Quá [timeout] thì hủy kết nối.
-  /// Chỉ truyền một trong ba: [json], [jsonBytes] (đã mã hóa) hoặc [form].
+  /// Chỉ truyền một trong bốn: [json], [jsonBytes] (đã mã hóa), [form], [file].
   Future<http.Response> send(
     String method,
     String path, {
@@ -34,26 +37,46 @@ final class ApiTransport {
     Object? json,
     Uint8List? jsonBytes,
     Map<String, String>? form,
+    FormFile? file,
     required Duration timeout,
   }) async {
-    assert([json, jsonBytes, form].nonNulls.length <= 1);
+    assert([json, jsonBytes, form, file].nonNulls.length <= 1);
     final abort = Completer<void>();
-    final request =
-        http.AbortableRequest(
-            method,
-            config.api(path, query),
-            abortTrigger: abort.future,
-          )
-          ..followRedirects = false
-          ..headers['Accept'] = 'application/json'
-          ..headers.addAll(headers);
-    if (json != null || jsonBytes != null) {
-      request
-        ..headers['Content-Type'] = 'application/json'
-        ..bodyBytes = jsonBytes ?? utf8.encode(jsonEncode(json));
-    } else if (form != null) {
-      request.bodyFields = form;
+    final url = config.api(path, query);
+    final http.BaseRequest request;
+    if (file != null) {
+      request =
+          http.AbortableMultipartRequest(
+              method,
+              url,
+              abortTrigger: abort.future,
+            )
+            ..files.add(
+              http.MultipartFile.fromBytes(
+                file.field,
+                file.bytes,
+                filename: file.filename,
+              ),
+            );
+    } else {
+      final plain = http.AbortableRequest(
+        method,
+        url,
+        abortTrigger: abort.future,
+      );
+      if (json != null || jsonBytes != null) {
+        plain
+          ..headers['Content-Type'] = 'application/json'
+          ..bodyBytes = jsonBytes ?? utf8.encode(jsonEncode(json));
+      } else if (form != null) {
+        plain.bodyFields = form;
+      }
+      request = plain;
     }
+    request
+      ..followRedirects = false
+      ..headers['Accept'] = 'application/json'
+      ..headers.addAll(headers);
 
     // Đua với hẹn giờ vì lệnh hủy chưa có tác dụng khi còn đang nối mạng.
     final expired = Completer<http.Response>();
@@ -213,6 +236,26 @@ final class ApiClient {
     read: ApiTransport.decode,
   );
 
+  Future<Object?> patch(String path, {required Object json}) => _send(
+    'PATCH',
+    path,
+    json: json,
+    timeout: defaultTimeout,
+    read: ApiTransport.decode,
+  );
+
+  Future<Object?> postFile(
+    String path, {
+    required FormFile file,
+    Duration timeout = attachmentSendTimeout,
+  }) => _send(
+    'POST',
+    path,
+    file: file,
+    timeout: timeout,
+    read: ApiTransport.decode,
+  );
+
   Future<Object?> delete(String path, {Object? json}) => _send(
     'DELETE',
     path,
@@ -242,6 +285,7 @@ final class ApiClient {
     Object? json,
     Future<Uint8List> Function()? encode,
     Map<String, String>? form,
+    FormFile? file,
     required Duration timeout,
     required T Function(http.Response response) read,
   }) async {
@@ -260,6 +304,7 @@ final class ApiClient {
         json: json,
         jsonBytes: jsonBytes,
         form: form,
+        file: file,
         timeout: timeout,
       );
     }

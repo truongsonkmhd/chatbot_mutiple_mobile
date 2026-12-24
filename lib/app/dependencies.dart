@@ -4,10 +4,13 @@ import '../repositories/conversation_repository.dart';
 import '../repositories/image_library.dart';
 import '../repositories/inbox_repository.dart';
 import '../repositories/outbox.dart';
+import '../repositories/people_repository.dart';
+import '../repositories/profile_repository.dart';
 import '../repositories/push_device.dart';
 import '../repositories/push_repository.dart';
 import '../repositories/push_store.dart';
 import '../repositories/zalo_repository.dart';
+import 'presence_controller.dart';
 import 'push_controller.dart';
 
 /// Các phần dùng chung cả app. `main.dart` tạo và sở hữu.
@@ -21,6 +24,8 @@ final class AppDependencies {
     required this.outbox,
     required this.images,
     this.zalo,
+    this.people,
+    this.profile,
     this.clock = const SystemClock(),
     PushDevice? pushDevice,
     PushRepository? pushRepository,
@@ -33,7 +38,10 @@ final class AppDependencies {
                repository: pushRepository!,
                store: pushStore!,
                clock: clock,
-             );
+             ),
+       _presence = profile == null
+           ? null
+           : PresenceController(auth: auth, profile: profile, clock: clock);
 
   final AuthRepository auth;
   final InboxRepository inbox;
@@ -45,6 +53,13 @@ final class AppDependencies {
   /// null thì Zalo cá nhân chỉ xem.
   final ZaloChannel? zalo;
 
+  /// null thì app không có phần khách hàng.
+  final PeopleRepository? people;
+
+  /// null thì app không có trang cá nhân và không báo đang trực.
+  final ProfileRepository? profile;
+  final PresenceController? _presence;
+
   /// null thì app không có phần thông báo.
   final PushController? push;
 
@@ -53,6 +68,7 @@ final class AppDependencies {
 
   /// Các phần nghe [auth] phải hủy trước.
   void dispose() {
+    _presence?.dispose();
     push?.dispose();
     zalo?.outbox.dispose();
     outbox.dispose();

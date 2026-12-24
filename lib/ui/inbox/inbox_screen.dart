@@ -656,7 +656,7 @@ class _AccountSheet extends StatelessWidget {
         const Divider(),
         for (final section in sections)
           ListTile(
-            leading: Icon(section.icon),
+            leading: section.leading?.call(user) ?? Icon(section.icon),
             title: Text(section.title),
             onTap: () => Navigator.of(context).pop(_OpenSection(section)),
           ),

@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../app/config.dart';
 import '../core/clock.dart';
 import '../core/failure.dart';
+import '../models/user.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/session_store.dart';
 import 'api_client.dart';
@@ -34,6 +35,10 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   /// Mã nhận thông báo của máy trong phiên này; đăng xuất gửi kèm để server
   /// thôi đẩy tin tới đây. Mất khi đổi phiên.
   String? deviceToken;
+
+  /// Tăng mỗi lần [updateUser], để dữ liệu đọc từ trước đó không đè bản mới.
+  int get userRevision => _userRevision;
+  int _userRevision = 0;
 
   Future<void>? _restoring;
   Future<void>? _refreshing;
@@ -106,9 +111,10 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
 
   Future<void> _refresh() async {
     final epoch = _epoch;
+    final revision = _userRevision;
     final session = _session;
     if (session == null) throw const SessionChangedFailure();
-    final StoredSession renewed;
+    StoredSession renewed;
     try {
       renewed = await _requestRefresh(session, ApiClient.defaultTimeout);
     } on AppFailure catch (failure) {
@@ -120,11 +126,48 @@ final class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       rethrow;
     }
     if (epoch != _epoch) throw const SessionChangedFailure();
-    _session = renewed;
-    _emit(SignedIn(renewed.user));
+    if (revision != _userRevision) {
+      final user = _session!.user;
+      renewed = _withUser(
+        renewed,
+        renewed.user.withProfile(
+          fullName: user.fullName,
+          profilePic: () => user.profilePic,
+          isOnline: user.isOnline,
+        ),
+      );
+    }
+    await _replaceSession(renewed);
+  }
+
+  /// Cập nhật người dùng của phiên [epoch], cả trong bộ nhớ lẫn trên máy.
+  /// Phiên không đổi. Phiên đã khác thì bỏ qua.
+  Future<void> updateUser(
+    int epoch,
+    AppUser Function(AppUser user) change,
+  ) async {
+    final session = _session;
+    if (session == null || epoch != _epoch) return;
+    _userRevision++;
+    await _replaceSession(_withUser(session, change(session.user)));
+  }
+
+  static StoredSession _withUser(StoredSession session, AppUser user) =>
+      StoredSession(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        user: user,
+        accessExpiresAt: session.accessExpiresAt,
+      );
+
+  /// Thay dữ liệu của phiên đang chạy.
+  Future<void> _replaceSession(StoredSession session) async {
+    final epoch = _epoch;
+    _session = session;
+    _emit(SignedIn(session.user));
     try {
       await _enqueue(() async {
-        if (epoch == _epoch) await _store.write(renewed);
+        if (epoch == _epoch) await _store.write(session);
       });
     } catch (_) {
       // Phiên trong bộ nhớ vẫn dùng được; lần làm mới sau sẽ ghi lại.
