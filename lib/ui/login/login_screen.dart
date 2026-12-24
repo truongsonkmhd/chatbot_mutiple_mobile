@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../repositories/auth_repository.dart';
+import '../common/brand_mark.dart';
 import 'login_view_model.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -61,27 +63,78 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    body: SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.xl,
-        ),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: AppSizes.maxFormWidth),
-            child: AutofillGroup(
-              child: ListenableBuilder(
-                listenable: _viewModel,
-                builder: (context, _) => _form(context),
+  Widget build(BuildContext context) => AnnotatedRegion(
+    // Đồng hồ và pin của máy nằm trên nền xanh.
+    value: SystemUiOverlayStyle.light,
+    child: Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _brand(context),
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xl,
+                  vertical: AppSpacing.xl,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: AppSizes.maxFormWidth,
+                    ),
+                    child: AutofillGroup(
+                      child: ListenableBuilder(
+                        listenable: _viewModel,
+                        builder: (context, _) => _form(context),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     ),
   );
+
+  Widget _brand(BuildContext context) {
+    final colors = AppColors.of(context);
+    // Màn thấp thì nhường chỗ cho ô nhập.
+    final short = MediaQuery.sizeOf(context).height < 640;
+    return ColoredBox(
+      color: colors.header,
+      child: SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: AppSpacing.xl,
+            vertical: short ? AppSpacing.sm : 40,
+          ),
+          child: Flex(
+            direction: short ? Axis.horizontal : Axis.vertical,
+            mainAxisAlignment: MainAxisAlignment.center,
+            spacing: AppSpacing.md,
+            children: [
+              BrandMark(size: short ? 40 : 72),
+              Flexible(
+                flex: short ? 1 : 0,
+                child: Text(
+                  AppStrings.appName,
+                  style: Theme.of(context).textTheme.titleLarge
+                      ?.copyWith(color: colors.onHeader),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _form(BuildContext context) {
     final theme = Theme.of(context);
@@ -95,31 +148,6 @@ class _LoginScreenState extends State<LoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          spacing: AppSpacing.md,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.of(context).accentSolid,
-                borderRadius: BorderRadius.circular(AppRadius.button),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.md),
-                child: Icon(
-                  Icons.forum,
-                  color: AppColors.of(context).onAccentSolid,
-                ),
-              ),
-            ),
-            Expanded(
-              child: Text(
-                AppStrings.appName,
-                style: text.titleLarge?.copyWith(color: scheme.primary),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xl),
         Semantics(
           header: true,
           child: Text(AppStrings.loginTitle, style: text.headlineSmall),

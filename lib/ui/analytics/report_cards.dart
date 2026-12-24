@@ -66,7 +66,12 @@ class MetricTile extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: AppSpacing.xs,
             children: [
-              Text(title, style: theme.textTheme.bodyMedium),
+              Text(
+                title,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
               Text(value, style: theme.textTheme.headlineSmall),
               ?delta,
               if (hint case final hint?)
@@ -126,8 +131,9 @@ class MetricDelta extends StatelessWidget {
         ),
         Expanded(
           child: Text(
-            AnalyticsStrings.changed(rounded, better: better),
-            style: style?.copyWith(color: color),
+            AnalyticsStrings.changedShort(rounded, better: better),
+            semanticsLabel: AnalyticsStrings.changed(rounded, better: better),
+            style: style?.copyWith(color: color, fontWeight: FontWeight.w600),
           ),
         ),
       ],
@@ -135,7 +141,8 @@ class MetricDelta extends StatelessWidget {
   }
 }
 
-/// Xếp ô thành cột đều nhau; chữ lớn hay màn hẹp thì ít cột hơn.
+/// Xếp ô thành cột đều nhau; chữ lớn hay màn hẹp thì ít cột hơn. Số ô
+/// không chia hết thì hàng đầu ít ô và ô rộng hơn, để không hụt chỗ ở cuối.
 class TileGrid extends StatelessWidget {
   const TileGrid({
     super.key,
@@ -158,22 +165,22 @@ class TileGrid extends StatelessWidget {
         1,
         math.min(maxColumns, (constraints.maxWidth + gap) ~/ needed),
       );
+      final extra = children.length % columns;
+      final rows = [
+        if (extra > 0) children.sublist(0, extra),
+        for (var i = extra; i < children.length; i += columns)
+          children.sublist(i, i + columns),
+      ];
       return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: gap,
         children: [
-          for (var start = 0; start < children.length; start += columns)
+          for (final row in rows)
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: gap,
-                children: [
-                  for (var i = start; i < start + columns; i++)
-                    Expanded(
-                      child: i < children.length
-                          ? children[i]
-                          : const SizedBox.shrink(),
-                    ),
-                ],
+                children: [for (final child in row) Expanded(child: child)],
               ),
             ),
         ],

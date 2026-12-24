@@ -9,6 +9,7 @@ import '../../core/clock.dart';
 import '../../core/failure.dart';
 import '../../models/analytics.dart';
 import '../../repositories/analytics_repository.dart';
+import '../common/filters.dart';
 import '../common/section_views.dart';
 import 'analytics_view_model.dart';
 import 'line_chart.dart';
@@ -50,52 +51,34 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text(AnalyticsStrings.title)),
     body: SafeArea(
-      child: ContentWidth(
-        child: ListenableBuilder(
-          listenable: _viewModel,
-          builder: (context, _) => _viewModel.denied
-              ? MessageView(
-                  AnalyticsStrings.denied,
-                  action: AppStrings.retry,
-                  onAction: _viewModel.reload,
-                )
-              : Column(
-                  children: [
-                    _ranges(),
-                    const Divider(),
-                    Expanded(child: _report()),
-                  ],
-                ),
-        ),
+      child: ListenableBuilder(
+        listenable: _viewModel,
+        builder: (context, _) => _viewModel.denied
+            ? MessageView(
+                AnalyticsStrings.denied,
+                action: AppStrings.retry,
+                onAction: _viewModel.reload,
+              )
+            : Column(
+                children: [
+                  _ranges(),
+                  Expanded(child: ContentWidth(child: _report())),
+                ],
+              ),
       ),
     ),
   );
 
-  Widget _ranges() => Semantics(
-    container: true,
-    explicitChildNodes: true,
+  Widget _ranges() => TabStrip(
     label: AnalyticsStrings.rangeLabel,
-    child: SizedBox(
-      width: double.infinity,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
-          vertical: AppSpacing.sm,
+    children: [
+      for (final range in AnalyticsRange.values)
+        TextTab(
+          AnalyticsStrings.range(range),
+          selected: range == _viewModel.range,
+          onTap: () => _viewModel.selectRange(range),
         ),
-        child: Row(
-          spacing: AppSpacing.sm,
-          children: [
-            for (final range in AnalyticsRange.values)
-              ChoiceChip(
-                label: Text(AnalyticsStrings.range(range)),
-                selected: range == _viewModel.range,
-                onSelected: (_) => _viewModel.selectRange(range),
-              ),
-          ],
-        ),
-      ),
-    ),
+    ],
   );
 
   Widget _report() => RefreshIndicator(
@@ -160,10 +143,13 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
             );
     }
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.md,
+        spacing: AppSpacing.sm,
         children: [
           if (failure != null)
             _Stale(
@@ -183,7 +169,6 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
     final colors = AppColors.of(context);
     String count(double value) => AnalyticsStrings.count(value);
     return [
-      if (_timeNote(data.timezone) case final note?) Text(note),
       TileGrid(
         minWidth: 150,
         maxColumns: 3,
@@ -255,6 +240,12 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         ),
       ),
       if (data.hasRatings) _ratingChart(data),
+      if (_timeNote(data.timezone) case final note?)
+        Text(
+          note,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
     ];
   }
 

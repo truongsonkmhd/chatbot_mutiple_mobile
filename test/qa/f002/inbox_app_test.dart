@@ -519,7 +519,7 @@ void main() {
     ];
     await app.launchSignedIn();
     for (final chip in [
-      'AI · Bot',
+      'AI',
       'Bạn',
       'Nhân viên Cúc',
       'Nhân viên khác',

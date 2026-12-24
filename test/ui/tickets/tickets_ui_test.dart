@@ -8,6 +8,7 @@ import 'package:chatbot_mutiple_mobile/models/ticket.dart';
 import 'package:chatbot_mutiple_mobile/models/user.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/repositories/ticket_repository.dart';
+import 'package:chatbot_mutiple_mobile/ui/common/filters.dart';
 import 'package:chatbot_mutiple_mobile/ui/tickets/ticket_activity_tile.dart';
 import 'package:chatbot_mutiple_mobile/ui/tickets/ticket_create_screen.dart';
 import 'package:chatbot_mutiple_mobile/ui/tickets/ticket_tile.dart';
@@ -176,8 +177,10 @@ void main() {
     expect(find.text('Chờ duyệt (3)'), findsOneWidget);
     expect(find.textContaining('30 phiếu.'), findsOneWidget);
     expect(find.textContaining('sắp quá hạn: 2'), findsOneWidget);
+    await tap(tester, find.text('Mọi người'));
     await tap(tester, find.text('Của tôi'));
-    await tap(tester, find.widgetWithText(ChoiceChip, 'Khẩn cấp'));
+    await tap(tester, find.text('Mọi mức ưu tiên'));
+    await tap(tester, find.widgetWithText(ListTile, 'Khẩn cấp'));
     expect(repo.pageCalls.last.query, (
       group: TicketGroup.open,
       priority: TicketPriority.urgent,
@@ -216,7 +219,7 @@ void main() {
       repo.onPage = (_) async => throw ForbiddenFailure(detail);
       await pump(tester);
       expect(find.text(text), findsOneWidget);
-      expect(find.byType(ChoiceChip), findsNothing);
+      expect(find.byType(TextTab), findsNothing);
       expect(find.byTooltip(TicketStrings.create), findsNothing);
     }
   });

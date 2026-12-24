@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:ui' show FlutterView;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../repositories/auth_repository.dart';
+import '../ui/common/brand_mark.dart';
 import '../ui/conversation/conversation_screen.dart';
 import '../ui/inbox/inbox_screen.dart';
 import '../ui/login/login_screen.dart';
@@ -384,11 +386,33 @@ class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
 
   @override
-  Widget build(BuildContext context) => const Scaffold(
-    body: Center(
-      child: CircularProgressIndicator(semanticsLabel: AppStrings.loading),
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return AnnotatedRegion(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        // Cùng màu với màn chờ của máy, để không nháy khi app mở.
+        backgroundColor: colors.header,
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppSpacing.xl,
+            children: [
+              const BrandMark(),
+              SizedBox.square(
+                dimension: 28,
+                child: CircularProgressIndicator(
+                  strokeWidth: 3,
+                  color: colors.onHeader,
+                  semanticsLabel: AppStrings.loading,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class NoAccessScreen extends StatelessWidget {

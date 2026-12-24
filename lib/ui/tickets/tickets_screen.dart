@@ -10,6 +10,7 @@ import '../../models/ticket.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/ticket_repository.dart';
+import '../common/filters.dart';
 import '../common/search_box.dart';
 import '../common/section_views.dart';
 import '../common/stale_strip.dart';
@@ -205,11 +206,11 @@ class _TicketsScreenState extends State<TicketsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ChipRow(
+        TabStrip(
           label: TicketStrings.filterGroup,
           children: [
             for (final group in TicketGroup.values)
-              _chip(
+              TextTab(
                 _groupLabel(group, stats),
                 selected: group == query.group,
                 onTap: () => _viewModel.selectGroup(group),
@@ -217,38 +218,40 @@ class _TicketsScreenState extends State<TicketsScreen> {
           ],
         ),
         ChipRow(
-          label: TicketStrings.filterOwner,
+          label: TicketStrings.filters,
           children: [
-            for (final owner in TicketOwner.values)
-              _chip(
-                TicketStrings.ownerLabel(owner),
-                selected: owner == query.owner,
-                onTap: () => _viewModel.selectOwner(owner),
-              ),
-          ],
-        ),
-        ChipRow(
-          label: TicketStrings.filterPriority,
-          children: [
-            for (final priority in const [null, ...TicketPriority.choices])
-              _chip(
-                priority == null
-                    ? TicketStrings.anyPriority
-                    : TicketStrings.priorityLabel(priority),
-                selected: priority == query.priority,
-                onTap: () => _viewModel.selectPriority(priority),
-              ),
+            FilterButton(
+              label: TicketStrings.filterOwner,
+              value: query.owner,
+              choices: [
+                for (final owner in TicketOwner.values)
+                  (owner, TicketStrings.ownerLabel(owner)),
+              ],
+              onSelected: _viewModel.selectOwner,
+            ),
+            FilterButton<TicketPriority?>(
+              label: TicketStrings.filterPriority,
+              value: query.priority,
+              choices: [
+                (null, TicketStrings.anyPriority),
+                for (final priority in TicketPriority.choices)
+                  (priority, TicketStrings.priorityLabel(priority)),
+              ],
+              onSelected: _viewModel.selectPriority,
+            ),
           ],
         ),
         if (facts.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.sm,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
             ),
             child: Text(
               facts.join(' '),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -267,16 +270,6 @@ class _TicketsScreenState extends State<TicketsScreen> {
     };
     return count == null ? label : AppStrings.withCount(label, count);
   }
-
-  Widget _chip(
-    String label, {
-    required bool selected,
-    required VoidCallback onTap,
-  }) => ChoiceChip(
-    label: Text(label),
-    selected: selected,
-    onSelected: (_) => onTap(),
-  );
 
   Widget _body() {
     final rows = _viewModel.rows;

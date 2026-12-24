@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../core/failure.dart';
 import '../../models/push.dart';
 import '../common/failure_text.dart';
+import '../common/section_card.dart';
 import 'push_kinds_view_model.dart';
 import 'push_status_text.dart';
 
@@ -93,13 +94,11 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
             builder: (context, _) => ListView(
               padding: const EdgeInsets.only(bottom: AppSpacing.xl),
               children: [
-                _heading(PushStrings.thisDevice),
-                ..._device(),
-                const SizedBox(height: AppSpacing.lg),
-                const Divider(),
-                _heading(PushStrings.kinds),
-                _text(PushStrings.kindsScope),
-                ..._kindRows(),
+                SectionCard(title: PushStrings.thisDevice, children: _device()),
+                SectionCard(
+                  title: PushStrings.kinds,
+                  children: [_text(PushStrings.kindsScope), ..._kindRows()],
+                ),
               ],
             ),
           ),
@@ -191,19 +190,6 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
       if (_kinds[PushKind.newMessage] == null) _text(PushStrings.kindsLoading),
     ];
   }
-
-  Widget _heading(String text) => Padding(
-    padding: const EdgeInsets.fromLTRB(
-      AppSpacing.lg,
-      AppSpacing.lg,
-      AppSpacing.lg,
-      AppSpacing.xs,
-    ),
-    child: Semantics(
-      header: true,
-      child: Text(text, style: Theme.of(context).textTheme.titleMedium),
-    ),
-  );
 
   Widget _text(String text, {Color? color, bool live = false}) => Padding(
     padding: const EdgeInsets.symmetric(

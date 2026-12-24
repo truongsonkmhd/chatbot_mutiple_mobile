@@ -51,11 +51,33 @@ class ConversationBanner extends StatelessWidget {
     ];
     final largeText = MediaQuery.textScalerOf(context).scale(10) >= 13;
 
+    final inline = !largeText && buttons.length == 1;
+
+    final status = Semantics(
+      container: true,
+      liveRegion: true,
+      child: Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(
+              text: title,
+              style: waiting
+                  ? const TextStyle(fontWeight: FontWeight.w600)
+                  : null,
+            ),
+            if (detail != null) TextSpan(text: ' $detail'),
+            if (_limit case final limit?) TextSpan(text: '\n$limit'),
+          ],
+        ),
+        style: theme.textTheme.bodyMedium,
+      ),
+    );
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
-        vertical: AppSpacing.md,
+        vertical: AppSpacing.sm,
       ),
       decoration: BoxDecoration(
         color: waiting ? colors.waitingBackground : theme.colorScheme.surface,
@@ -67,30 +89,18 @@ class ConversationBanner extends StatelessWidget {
           ),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.sm,
+      // Một nút thì nằm cùng hàng, để dành chỗ cho tin nhắn.
+      child: Flex(
+        direction: inline ? Axis.horizontal : Axis.vertical,
+        crossAxisAlignment: inline
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.stretch,
+        spacing: inline ? AppSpacing.md : AppSpacing.sm,
         children: [
-          Semantics(
-            container: true,
-            liveRegion: true,
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: title,
-                    style: waiting
-                        ? const TextStyle(fontWeight: FontWeight.w600)
-                        : null,
-                  ),
-                  if (detail != null) TextSpan(text: ' $detail'),
-                  if (_limit case final limit?) TextSpan(text: '\n$limit'),
-                ],
-              ),
-              style: theme.textTheme.bodyMedium,
-            ),
-          ),
-          if (buttons.isNotEmpty)
+          if (inline) Expanded(child: status) else status,
+          if (inline)
+            buttons.single
+          else if (buttons.isNotEmpty)
             largeText
                 ? Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

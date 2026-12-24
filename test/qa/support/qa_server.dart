@@ -730,7 +730,10 @@ final class QaApp {
     final who = account ?? server.an;
     await tester.enterText(emailField, who.email);
     await tester.enterText(passwordField, password ?? who.password);
-    await tester.tap(find.widgetWithText(FilledButton, 'Đăng nhập'));
+    // Màn thấp hay chữ lớn thì nút nằm dưới, phải cuộn tới.
+    final button = find.widgetWithText(FilledButton, 'Đăng nhập');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
     await settle();
   }
 

@@ -470,7 +470,7 @@ void main() {
       'Nhân Viên B',
       AppStrings.chipSomeoneElse,
       AppStrings.chipClosed,
-      'AI · Bot',
+      AppStrings.ai,
       AppStrings.chipPaused,
     ]) {
       expect(find.text(label), findsOneWidget, reason: label);

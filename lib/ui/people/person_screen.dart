@@ -10,6 +10,7 @@ import '../../core/clock.dart';
 import '../../models/person.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/people_repository.dart';
+import '../common/section_card.dart';
 import '../common/section_views.dart';
 import '../common/stale_strip.dart';
 import 'people_view_model.dart';
@@ -158,49 +159,73 @@ class _PersonScreenState extends State<PersonScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: AppSpacing.xl),
           children: [
-            _header(person),
-            if (_canEdit && person.stage != PersonStage.customer)
-              _markButton(person),
-            const SectionHeading(PeopleStrings.contact),
-            _contact(
-              PeopleStrings.phone,
-              person.phone,
-              copy: PeopleStrings.copyPhone,
-              copied: PeopleStrings.phoneCopied,
+            SectionCard(
+              children: [
+                _header(person),
+                if (_canEdit && person.stage != PersonStage.customer)
+                  _markButton(person),
+              ],
             ),
-            _contact(
-              PeopleStrings.email,
-              person.email,
-              copy: PeopleStrings.copyEmail,
-              copied: PeopleStrings.emailCopied,
-            ),
-            if (PeopleStrings.sourceLabel(person.source) case final source?)
-              _Fact(PeopleStrings.source, source),
-            if (person.summary case final summary?) ...[
-              const SectionHeading(PeopleStrings.summary),
-              _text(summary),
-            ],
-            const SectionHeading(PeopleStrings.attributes),
-            if (person.attributes.isEmpty)
-              _text(PeopleStrings.attributesEmpty)
-            else
-              for (final MapEntry(:key, :value) in person.attributes.entries)
-                _Fact(
-                  PeopleStrings.attributeLabel(key),
-                  PeopleStrings.attributeValue(value),
+            SectionCard(
+              title: PeopleStrings.contact,
+              children: [
+                _contact(
+                  PeopleStrings.phone,
+                  person.phone,
+                  copy: PeopleStrings.copyPhone,
+                  copied: PeopleStrings.phoneCopied,
                 ),
-            const SectionHeading(PeopleStrings.timeline),
-            if (person.timeline.isEmpty) _text(PeopleStrings.timelineEmpty),
-            for (final milestone in person.timeline)
-              _Fact(
-                PeopleStrings.stageLabel(milestone.stage),
-                PeopleStrings.at(milestone.at, widget.clock.now()),
+                _contact(
+                  PeopleStrings.email,
+                  person.email,
+                  copy: PeopleStrings.copyEmail,
+                  copied: PeopleStrings.emailCopied,
+                ),
+                if (PeopleStrings.sourceLabel(person.source) case final source?)
+                  FactRow(PeopleStrings.source, source),
+              ],
+            ),
+            if (person.summary case final summary?)
+              SectionCard(
+                title: PeopleStrings.summary,
+                children: [SectionText(summary)],
               ),
-            const SectionHeading(PeopleStrings.conversations),
-            if (person.conversations.isEmpty)
-              _text(PeopleStrings.conversationsEmpty),
-            for (final conversation in person.conversations)
-              _conversation(conversation),
+            SectionCard(
+              title: PeopleStrings.attributes,
+              children: [
+                if (person.attributes.isEmpty)
+                  const SectionText(PeopleStrings.attributesEmpty, muted: true),
+                for (final MapEntry(:key, :value) in person.attributes.entries)
+                  FactRow(
+                    PeopleStrings.attributeLabel(key),
+                    PeopleStrings.attributeValue(value),
+                  ),
+              ],
+            ),
+            SectionCard(
+              title: PeopleStrings.timeline,
+              children: [
+                if (person.timeline.isEmpty)
+                  const SectionText(PeopleStrings.timelineEmpty, muted: true),
+                for (final milestone in person.timeline)
+                  FactRow(
+                    PeopleStrings.at(milestone.at, widget.clock.now()),
+                    PeopleStrings.stageLabel(milestone.stage),
+                  ),
+              ],
+            ),
+            SectionCard(
+              title: PeopleStrings.conversations,
+              children: [
+                if (person.conversations.isEmpty)
+                  const SectionText(
+                    PeopleStrings.conversationsEmpty,
+                    muted: true,
+                  ),
+                for (final conversation in person.conversations)
+                  _conversation(conversation),
+              ],
+            ),
           ],
         ),
       ),
@@ -215,12 +240,14 @@ class _PersonScreenState extends State<PersonScreen> {
       phone: person.phone,
     );
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         spacing: AppSpacing.md,
         children: [
-          PersonAvatar(name: name, seed: person.id),
+          PersonAvatar(name: name, seed: person.id, radius: 28),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -245,9 +272,14 @@ class _PersonScreenState extends State<PersonScreen> {
   }
 
   Widget _markButton(PersonDetail person) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+    padding: const EdgeInsets.fromLTRB(
+      AppSpacing.lg,
+      AppSpacing.xs,
+      AppSpacing.lg,
+      AppSpacing.sm,
+    ),
     child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: AppSpacing.sm,
       children: [
         OutlinedButton(
@@ -269,27 +301,19 @@ class _PersonScreenState extends State<PersonScreen> {
     required String copy,
     required String copied,
   }) {
-    if (value == null) return _Fact(label, PeopleStrings.missing);
+    if (value == null) return FactRow(label, PeopleStrings.missing);
     void onCopy() => unawaited(_copy(value, copied));
-    return ListTile(
-      title: Text(value),
-      subtitle: Text(label),
+    return FactRow(
+      label,
+      value,
       onLongPress: onCopy,
       trailing: IconButton(
         tooltip: copy,
         onPressed: onCopy,
-        icon: const Icon(Icons.copy_outlined),
+        icon: const Icon(Icons.copy_outlined, size: 20),
       ),
     );
   }
-
-  Widget _text(String text) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppSpacing.lg,
-      vertical: AppSpacing.xs,
-    ),
-    child: Text(text),
-  );
 
   Widget _conversation(PersonConversation conversation) => ListTile(
     title: Text(
@@ -309,16 +333,4 @@ class _PersonScreenState extends State<PersonScreen> {
     trailing: const Icon(Icons.chevron_right),
     onTap: () => unawaited(_openConversation(conversation.sessionId)),
   );
-}
-
-/// Nhãn và giá trị, xếp dọc để chữ lớn không tràn.
-class _Fact extends StatelessWidget {
-  const _Fact(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) =>
-      ListTile(title: Text(value), subtitle: Text(label));
 }

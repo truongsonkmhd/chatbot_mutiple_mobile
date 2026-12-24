@@ -50,6 +50,10 @@ abstract final class AnalyticsStrings {
 
   static const noPrevious = 'Chưa có kỳ trước để so';
   static const unchanged = 'Không đổi so với kỳ trước';
+
+  /// Bản ngắn của [changed], đi sau mũi tên tăng giảm.
+  static String changedShort(double change, {required bool better}) =>
+      '${percent(change.abs())} · ${better ? 'tốt' : 'kém'} hơn';
   static String changed(double change, {required bool better}) =>
       '${change > 0 ? 'Tăng' : 'Giảm'} ${percent(change.abs())}, '
       '${better ? 'tốt' : 'kém'} hơn kỳ trước';

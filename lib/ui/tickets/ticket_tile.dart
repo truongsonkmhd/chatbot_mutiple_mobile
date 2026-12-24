@@ -30,8 +30,11 @@ class TicketTile extends StatelessWidget {
               : TicketStrings.assignee),
       if (t.dueAt case final at?) TicketStrings.due(at, now),
       ?TicketStrings.aiLabel(t.aiState),
-      if (t.updatedAt case final at?) TicketStrings.updated(at, now),
     ];
+    final updated = switch (t.updatedAt) {
+      null => null,
+      final at => TicketStrings.updated(at, now),
+    };
     return Semantics(
       button: true,
       label: TicketStrings.rowLabel([
@@ -40,6 +43,7 @@ class TicketTile extends StatelessWidget {
         TicketStrings.statusLabel(t.status),
         TicketStrings.priorityFact(t.priority),
         ...facts,
+        ?updated,
       ]),
       onTap: onTap,
       excludeSemantics: true,
@@ -55,7 +59,7 @@ class TicketTile extends StatelessWidget {
             spacing: AppSpacing.xs,
             children: [
               Text(
-                t.code,
+                [t.code, ?updated].join(' · '),
                 style: theme.textTheme.bodySmall?.copyWith(color: muted),
               ),
               Text(

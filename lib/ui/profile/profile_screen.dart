@@ -12,6 +12,7 @@ import '../../repositories/auth_repository.dart';
 import '../../repositories/image_library.dart';
 import '../../repositories/profile_repository.dart';
 import '../common/failure_text.dart';
+import '../common/section_card.dart';
 import '../common/section_views.dart';
 import 'password_screen.dart';
 import 'user_avatar.dart';
@@ -235,46 +236,50 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: const EdgeInsets.only(bottom: AppSpacing.xl),
           children: [
             if (_stale) _staleRow(),
-            _picture(),
-            const Divider(),
-            SwitchListTile(
-              title: const Text(ProfileStrings.onDuty),
-              subtitle: Text(
-                _user.isOnline ?? false
-                    ? ProfileStrings.onDutyOn
-                    : ProfileStrings.onDutyOff,
-              ),
-              value: _user.isOnline ?? false,
-              onChanged: _running.contains(_Task.duty)
-                  ? null
-                  : (online) => unawaited(
-                      _run(
-                        _Task.duty,
-                        () => widget.profile.setOnline(online),
-                        failed: ProfileStrings.onDutyFailed,
-                      ),
-                    ),
+            SectionCard(children: [_picture()]),
+            SectionCard(
+              children: [
+                SwitchListTile(
+                  title: const Text(ProfileStrings.onDuty),
+                  subtitle: Text(
+                    _user.isOnline ?? false
+                        ? ProfileStrings.onDutyOn
+                        : ProfileStrings.onDutyOff,
+                  ),
+                  value: _user.isOnline ?? false,
+                  onChanged: _running.contains(_Task.duty)
+                      ? null
+                      : (online) => unawaited(
+                          _run(
+                            _Task.duty,
+                            () => widget.profile.setOnline(online),
+                            failed: ProfileStrings.onDutyFailed,
+                          ),
+                        ),
+                ),
+              ],
             ),
-            const Divider(),
-            const SectionHeading(ProfileStrings.info),
-            _nameField(),
-            ListTile(
-              title: Text(_user.email),
-              subtitle: const Text(
-                '${ProfileStrings.email} · ${ProfileStrings.emailOnWeb}',
-              ),
+            SectionCard(
+              title: ProfileStrings.info,
+              children: [
+                _nameField(),
+                FactRow(
+                  '${ProfileStrings.email} · ${ProfileStrings.emailOnWeb}',
+                  _user.email,
+                ),
+                if (_user.roleName case final role?)
+                  FactRow(ProfileStrings.role, role),
+              ],
             ),
-            if (_user.roleName case final role?)
-              ListTile(
-                title: Text(role),
-                subtitle: const Text(ProfileStrings.role),
-              ),
-            const Divider(),
-            ListTile(
-              leading: const Icon(Icons.lock_outline),
-              title: const Text(ProfileStrings.changePassword),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => unawaited(_changePassword()),
+            SectionCard(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.lock_outline),
+                  title: const Text(ProfileStrings.changePassword),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => unawaited(_changePassword()),
+                ),
+              ],
             ),
           ],
         ),

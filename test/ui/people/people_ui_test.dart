@@ -7,6 +7,7 @@ import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/models/person.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
+import 'package:chatbot_mutiple_mobile/ui/common/filters.dart';
 import 'package:chatbot_mutiple_mobile/ui/people/people_screen.dart';
 import 'package:chatbot_mutiple_mobile/ui/people/person_tile.dart';
 import 'package:flutter/material.dart';
@@ -106,7 +107,8 @@ void main() {
     await tester.drag(find.byType(CustomScrollView), const Offset(0, 5000));
     await tester.pumpAndSettle();
     await tap(tester, find.text('Ẩn danh (30)'));
-    await tap(tester, find.widgetWithText(ChoiceChip, 'Tiềm năng'));
+    await tap(tester, find.text('Mọi giai đoạn'));
+    await tap(tester, find.widgetWithText(ListTile, 'Tiềm năng'));
     expect(repo.pageCalls.last.query.group, PeopleGroup.anonymous);
     expect(repo.pageCalls.last.query.stage, PersonStage.lead);
   });
@@ -130,7 +132,7 @@ void main() {
     repo.onPage = (_) async => throw const ForbiddenFailure();
     await pump(tester);
     expect(find.text(PeopleStrings.denied), findsOneWidget);
-    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byType(TextTab), findsNothing);
   });
 
   testWidgets('chi tiết: đủ phần, chép, mở hội thoại rồi đọc lại', (

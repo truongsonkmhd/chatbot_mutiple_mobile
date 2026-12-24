@@ -15,6 +15,7 @@ abstract final class PeopleStrings {
       'Tài khoản hoặc gói dịch vụ chưa được dùng phần này. Hãy nhờ quản trị '
       'viên.';
   static const filterGroup = 'Lọc theo nhóm';
+  static const filters = 'Bộ lọc';
   static const filterStage = 'Lọc theo giai đoạn';
   static const allStages = 'Mọi giai đoạn';
   static String searchEmpty(String query) => 'Không tìm thấy khách "$query".';

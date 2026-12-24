@@ -79,10 +79,7 @@ void main() {
       expect(actions(app, 'takeover'), hasLength(1));
       expect(find.text('Đã tiếp nhận cuộc trò chuyện'), findsOneWidget);
       expect(app.composer, findsOneWidget);
-      expect(
-        find.text('Bot tạm dừng khi bạn đang xử lý cuộc trò chuyện này'),
-        findsOneWidget,
-      );
+      expect(find.text('Bạn đang xử lý, Bot tạm dừng'), findsOneWidget);
     },
   );
 

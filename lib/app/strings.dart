@@ -162,6 +162,7 @@ abstract final class AppStrings {
   /// Chờ từ chừng này phút trở lên là lâu.
   static const waitingLateMinutes = 8;
 
+  static const ai = 'AI';
   static String chipAi(String agent) => 'AI · $agent';
   static String chipWaiting(DateTime since, DateTime now) {
     final minutes = minutesSince(since, now);
@@ -407,7 +408,7 @@ abstract final class AppStrings {
   static String bannerPausedNoEnd(String agent) =>
       '$agent tạm dừng cho đến khi bạn trả lại.';
   static String bannerPausedWhileYou(String agent) =>
-      '$agent tạm dừng khi bạn đang xử lý cuộc trò chuyện này';
+      'Bạn đang xử lý, $agent tạm dừng';
   static String bannerColleague(String name) =>
       '$name đang xử lý cuộc trò chuyện này';
 

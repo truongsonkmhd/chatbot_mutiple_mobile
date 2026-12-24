@@ -8,6 +8,7 @@ import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/repositories/image_library.dart';
+import 'package:chatbot_mutiple_mobile/ui/common/section_card.dart';
 import 'package:chatbot_mutiple_mobile/ui/profile/profile_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -166,6 +167,11 @@ void main() {
   group('mật khẩu', () {
     Future<void> open(WidgetTester tester) async {
       await pump(tester);
+      await tester.scrollUntilVisible(
+        find.text(ProfileStrings.changePassword),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tap(tester, find.text(ProfileStrings.changePassword));
       expect(find.text(ProfileStrings.othersSignedOut), findsOneWidget);
     }
@@ -250,7 +256,8 @@ void main() {
       ..physicalSize = const Size(1200, 800);
     addTearDown(tester.view.reset);
     await pump(tester);
-    expect(tester.getSize(find.byType(SwitchListTile)).width, 720);
+    expect(tester.getSize(find.byType(SwitchListTile)).width, lessThan(720));
+    expect(tester.getSize(find.byType(SectionCard).first).width, 720);
   });
 
   for (final brightness in Brightness.values) {

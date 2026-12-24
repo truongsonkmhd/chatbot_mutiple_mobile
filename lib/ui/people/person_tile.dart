@@ -4,6 +4,7 @@ import '../../app/people_strings.dart';
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../models/person.dart';
+import '../common/initials.dart';
 import '../common/status_pill.dart';
 
 /// Một dòng trong danh sách khách.
@@ -38,8 +39,11 @@ class PersonTile extends StatelessWidget {
     final facts = [
       if (p.qualified) PeopleStrings.qualified,
       ?PeopleStrings.sourceLabel(p.source),
-      if (p.lastActivity case final at?) AppStrings.elapsed(at, now),
     ];
+    final time = switch (p.lastActivity) {
+      null => null,
+      final at => AppStrings.elapsed(at, now),
+    };
     final muted = theme.colorScheme.onSurfaceVariant;
     return Semantics(
       button: true,
@@ -48,6 +52,7 @@ class PersonTile extends StatelessWidget {
         detail,
         PeopleStrings.stageLabel(p.stage),
         ...facts,
+        ?time,
       ]),
       onTap: onTap,
       excludeSemantics: true,
@@ -68,11 +73,27 @@ class PersonTile extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: AppSpacing.xs,
                   children: [
-                    Text(
-                      name,
-                      style: theme.textTheme.titleMedium,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      spacing: AppSpacing.sm,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            name,
+                            style: theme.textTheme.titleMedium,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (time != null)
+                          Text(
+                            time,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: muted,
+                            ),
+                          ),
+                      ],
                     ),
                     if (detail.isNotEmpty)
                       Text(
@@ -89,14 +110,15 @@ class PersonTile extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         _stage(context),
-                        Text(
-                          facts.join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: muted,
+                        if (facts.isNotEmpty)
+                          Text(
+                            facts.join(' · '),
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: muted,
+                            ),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                        ),
                       ],
                     ),
                   ],
@@ -126,23 +148,23 @@ class PersonTile extends StatelessWidget {
 
 /// Chữ cái đầu của tên; chỉ để trang trí.
 class PersonAvatar extends StatelessWidget {
-  const PersonAvatar({super.key, required this.name, required this.seed});
+  const PersonAvatar({
+    super.key,
+    required this.name,
+    required this.seed,
+    this.radius = 24,
+  });
 
   final String name;
   final String seed;
+  final double radius;
 
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: CircleAvatar(
-      radius: 24,
+      radius: radius,
       backgroundColor: AppColors.avatarFor(seed),
-      foregroundColor: Colors.white,
-      child: Text(
-        name.characters.first.toUpperCase(),
-        style: Theme.of(context).textTheme.titleMedium
-            ?.copyWith(color: Colors.white),
-        textScaler: TextScaler.noScaling,
-      ),
+      child: Initials(name, radius: radius),
     ),
   );
 }

@@ -43,13 +43,19 @@ void main() {
     await app.settle();
   }
 
+  /// Mở nút lọc đang hiện [current] rồi chọn [choice].
+  Future<void> pick(WidgetTester tester, String current, String choice) async {
+    await tap(tester, find.widgetWithText(TextButton, current));
+    await tap(tester, find.widgetWithText(ListTile, choice));
+  }
+
   Future<void> openTickets(WidgetTester tester) async {
     await app.launch(realConversation: true);
     await app.submitLogin();
     await tap(tester, find.widgetWithText(NavigationDestination, 'Phiếu'));
   }
 
-  Finder chip(String text) => find.widgetWithText(ChoiceChip, text);
+  Finder tab(String text) => find.widgetWithText(TextButton, text);
   Finder filled(String text) => find.widgetWithText(FilledButton, text);
 
   testWidgets('F015 lọc theo trạng thái, người phụ trách, tìm', (tester) async {
@@ -58,15 +64,15 @@ void main() {
     expect(find.text('Đang mở (2)'), findsOneWidget);
     expect(find.text('Máy lạnh hỏng'), findsOneWidget);
     expect(find.text('Đã xong từ lâu'), findsNothing);
-    await tap(tester, chip('Của tôi'));
+    await pick(tester, 'Mọi người', 'Của tôi');
     expect(find.text('Máy lạnh hỏng'), findsNothing);
     expect(find.text('Mất nước'), findsOneWidget);
-    await tap(tester, chip('Chưa giao'));
+    await pick(tester, 'Của tôi', 'Chưa giao');
     expect(find.text('Mất nước'), findsNothing);
-    await tap(tester, chip('Mọi người'));
-    await tap(tester, chip('Đã xong'));
+    await pick(tester, 'Chưa giao', 'Mọi người');
+    await tap(tester, tab('Đã xong'));
     expect(find.text('Đã xong từ lâu'), findsOneWidget);
-    await tap(tester, chip('Tất cả'));
+    await tap(tester, tab('Tất cả'));
     await app.search('tkt-2');
     expect(find.text('Mất nước'), findsOneWidget);
     expect(find.text('1 phiếu.'), findsOneWidget);

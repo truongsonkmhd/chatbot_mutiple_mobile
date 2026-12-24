@@ -18,6 +18,11 @@ import '../../support/fake_clock.dart';
 /// Qua JSON để kiểu danh sách giống dữ liệu thật.
 Object? _json(Object? body) => jsonDecode(jsonEncode(body));
 
+/// Chữ hiện ngắn, trình đọc màn hình nghe cả câu.
+Finder _delta(String sentence) => find.byWidgetPredicate(
+  (widget) => widget is Text && widget.semanticsLabel == sentence,
+);
+
 void main() {
   setUpAll(loadRealFont);
 
@@ -97,15 +102,15 @@ void main() {
       ),
     );
     await delta(10);
-    expect(find.text('Tăng 10,0%, tốt hơn kỳ trước'), findsOneWidget);
+    expect(_delta('Tăng 10,0%, tốt hơn kỳ trước'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_upward), findsOneWidget);
     await delta(-10);
-    expect(find.text('Giảm 10,0%, kém hơn kỳ trước'), findsOneWidget);
+    expect(_delta('Giảm 10,0%, kém hơn kỳ trước'), findsOneWidget);
     expect(find.byIcon(Icons.arrow_downward), findsOneWidget);
     await delta(10, MetricPolarity.lowerIsBetter);
-    expect(find.text('Tăng 10,0%, kém hơn kỳ trước'), findsOneWidget);
+    expect(_delta('Tăng 10,0%, kém hơn kỳ trước'), findsOneWidget);
     await delta(-10, MetricPolarity.lowerIsBetter);
-    expect(find.text('Giảm 10,0%, tốt hơn kỳ trước'), findsOneWidget);
+    expect(_delta('Giảm 10,0%, tốt hơn kỳ trước'), findsOneWidget);
     await delta(-.04);
     expect(find.text(AnalyticsStrings.unchanged), findsOneWidget);
     await delta(null);
@@ -227,7 +232,7 @@ void main() {
     );
     expect(find.text(AnalyticsStrings.noRatings), findsOneWidget);
     expect(find.text(AnalyticsStrings.unchanged), findsOneWidget);
-    expect(find.text('Giảm 8,0%, tốt hơn kỳ trước'), findsOneWidget);
+    expect(_delta('Giảm 8,0%, tốt hơn kỳ trước'), findsOneWidget);
     expect(find.text(AnalyticsStrings.sentimentEmpty), findsOneWidget);
     expect(find.text(AnalyticsStrings.noBots), findsOneWidget);
 

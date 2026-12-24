@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand">#005AE0</color>
+    <!-- Trùng màu thanh trên trong lib/app/theme.dart -->
+    <color name="splash">#005AE0</color>
+</resources>

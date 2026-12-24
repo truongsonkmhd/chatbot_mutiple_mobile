@@ -20,6 +20,7 @@ abstract final class TicketStrings {
       'Tổ chức chưa dùng được phiếu hỗ trợ: gói dịch vụ chưa có hoặc đã hết '
       'hạn. Hãy nhờ quản trị viên.';
   static const filterGroup = 'Lọc theo trạng thái';
+  static const filters = 'Bộ lọc';
   static const filterPriority = 'Lọc theo ưu tiên';
   static const filterOwner = 'Lọc theo người phụ trách';
   static const anyPriority = 'Mọi mức ưu tiên';

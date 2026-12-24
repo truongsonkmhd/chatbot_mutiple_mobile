@@ -14,10 +14,12 @@ import '../../models/conversation.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/inbox_repository.dart';
+import '../common/filters.dart';
 import '../common/search_box.dart';
 import '../common/stale_strip.dart';
 import '../push/push_prompt_strip.dart';
 import '../push/push_settings_screen.dart';
+import 'channel_avatar.dart';
 import 'conversation_tile.dart';
 import 'inbox_view_model.dart';
 import 'open_conversation.dart';
@@ -481,89 +483,38 @@ class _QuickBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final other = !const [
       InboxView.waiting,
       InboxView.mine,
       InboxView.open,
     ].contains(view);
-    return Container(
-      width: double.infinity,
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
-      ),
-      child: Semantics(
-        container: true,
-        explicitChildNodes: true,
-        label: AppStrings.quickViews,
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.sm,
-            0,
-            AppSpacing.sm,
-            0,
-          ),
-          child: Row(
-            children: [
-              _item(context, InboxView.waiting, AppStrings.quickWaiting),
-              _item(context, InboxView.mine, AppStrings.quickMine),
-              _item(context, InboxView.open, AppStrings.quickAll),
-              TextButton.icon(
-                style: _style(
-                  other ? scheme.onSurface : scheme.onSurfaceVariant,
-                  line: other ? scheme.primary : null,
-                ),
-                onPressed: onMore,
-                icon: const Icon(Icons.tune, size: 18),
-                label: Text(other ? title : AppStrings.views),
-              ),
-            ],
-          ),
+    return TabStrip(
+      label: AppStrings.quickViews,
+      children: [
+        _item(context, InboxView.waiting, AppStrings.quickWaiting),
+        _item(context, InboxView.mine, AppStrings.quickMine),
+        _item(context, InboxView.open, AppStrings.quickAll),
+        TextTab(
+          other ? title : AppStrings.views,
+          icon: Icons.tune,
+          selected: other,
+          onTap: onMore,
         ),
-      ),
+      ],
     );
   }
 
   Widget _item(BuildContext context, InboxView item, String label) {
-    final scheme = Theme.of(context).colorScheme;
-    final colors = AppColors.of(context);
-    final selected = item == view;
     final count = counts == null ? null : _countOf(item, counts!);
-    final urgent = item == InboxView.waiting && (count ?? 0) > 0;
-    return Semantics(
-      selected: selected,
-      child: TextButton(
-        style: _style(
-          selected
-              ? scheme.onSurface
-              : urgent
-              ? colors.warn
-              : scheme.onSurfaceVariant,
-          line: selected ? scheme.primary : null,
-        ),
-        onPressed: () => onSelect(item),
-        child: Text(count == null ? label : AppStrings.withCount(label, count)),
-      ),
+    return TextTab(
+      count == null ? label : AppStrings.withCount(label, count),
+      selected: item == view,
+      color: item == InboxView.waiting && (count ?? 0) > 0
+          ? AppColors.of(context).warn
+          : null,
+      onTap: () => onSelect(item),
     );
   }
-
-  /// [line]: vạch dưới của mục đang chọn.
-  static ButtonStyle _style(Color foreground, {Color? line}) =>
-      TextButton.styleFrom(
-        foregroundColor: foreground,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        minimumSize: const Size.square(AppSizes.minTouch),
-        shape: LinearBorder.bottom(
-          side: line == null
-              ? BorderSide.none
-              : BorderSide(color: line, width: 3),
-        ),
-        textStyle: TextStyle(
-          fontSize: 15,
-          fontWeight: line == null ? FontWeight.w500 : FontWeight.w700,
-        ),
-      );
 }
 
 class _ViewsSheet extends StatelessWidget {
@@ -628,6 +579,7 @@ class _ViewsSheet extends StatelessWidget {
     final isSelected = selected == (view: view, channel: channel);
     return ListTile(
       selected: isSelected,
+      leading: Icon(channel == null ? _viewIcon(view) : channelIcon(channel)),
       trailing: isSelected ? const Icon(Icons.check) : null,
       title: Text(_labelWithCount((view: view, channel: channel), counts)),
       onTap: () =>
@@ -635,6 +587,18 @@ class _ViewsSheet extends StatelessWidget {
     );
   }
 }
+
+IconData _viewIcon(InboxView view) => switch (view) {
+  InboxView.mine => Icons.person_outline,
+  InboxView.mentions => Icons.alternate_email,
+  InboxView.waiting => Icons.schedule,
+  InboxView.open => Icons.forum_outlined,
+  InboxView.snoozed => Icons.snooze,
+  InboxView.ai => Icons.auto_awesome_outlined,
+  InboxView.resolvedByAi => Icons.task_alt,
+  InboxView.closed => Icons.inventory_2_outlined,
+  InboxView.negative => Icons.sentiment_dissatisfied_outlined,
+};
 
 sealed class _AccountChoice {
   const _AccountChoice();
@@ -672,6 +636,7 @@ class _AccountSheet extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       children: [
         ListTile(
+          leading: sections.firstOrNull?.leading?.call(user),
           title: Text(
             user.fullName.isEmpty ? user.email : user.fullName,
             style: Theme.of(context).textTheme.titleLarge,
@@ -681,7 +646,7 @@ class _AccountSheet extends StatelessWidget {
         const Divider(),
         for (final section in sections)
           ListTile(
-            leading: section.leading?.call(user) ?? Icon(section.icon),
+            leading: Icon(section.icon),
             title: Text(section.title),
             onTap: () => Navigator.of(context).pop(_OpenSection(section)),
           ),

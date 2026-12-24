@@ -17,8 +17,10 @@ class ConversationTile extends StatelessWidget {
     this.selected = false,
   });
 
+  static const double _avatar = 25;
+
   /// Mép trái của phần chữ.
-  static const textInset = AppSpacing.lg + 54 + AppSpacing.md;
+  static const textInset = AppSpacing.lg + _avatar * 2 + 2 + AppSpacing.md;
 
   final ConversationSummary conversation;
   final String myUserId;
@@ -43,9 +45,12 @@ class ConversationTile extends StatelessWidget {
         .map((text) => (text ?? '').replaceAll(RegExp(r'\s+'), ' ').trim())
         .where((text) => text.isNotEmpty)
         .join(' · ');
-    final chips = _chips(context);
+    final colors = AppColors.of(context);
+    final chips = _chips(colors);
     final waiting = c.handlerFor(myUserId, now) == ConversationHandler.waiting;
     final channel = AppStrings.channelLabel(c.channel);
+    // Ai đang giữ thì nằm cuối dòng tin; việc cần để ý mới có dòng riêng.
+    final inline = !waiting && !largeText;
     // Chỉ khách đang chờ mới đậm, như tin chưa đọc.
     final nameStyle = theme.textTheme.titleMedium?.copyWith(
       fontWeight: waiting ? FontWeight.w700 : FontWeight.w500,
@@ -66,21 +71,23 @@ class ConversationTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 76),
+          constraints: const BoxConstraints(minHeight: 72),
           child: Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.lg,
-              vertical: AppSpacing.md,
+              vertical: 10,
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: inline && chips.length == 1
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
               spacing: AppSpacing.md,
               children: [
                 ChannelAvatar(
                   name: name,
                   seed: c.sessionId,
                   channel: c.channel,
-                  radius: 26,
+                  radius: _avatar,
                 ),
                 Expanded(
                   child: Column(
@@ -126,21 +133,23 @@ class ConversationTile extends StatelessWidget {
                             Text(time, style: small),
                           ],
                         ),
-                      if (preview.isNotEmpty)
-                        Text(
+                      if (preview.isNotEmpty || inline)
+                        _previewRow(
                           preview,
+                          status: inline
+                              ? _statusChip(colors, short: true)
+                              : null,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: waiting ? null : muted,
                             fontWeight: waiting ? FontWeight.w600 : null,
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.xs,
-                        children: chips,
-                      ),
+                      if (!inline || chips.length > 1)
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xs,
+                          children: inline ? chips.sublist(1) : chips,
+                        ),
                     ],
                   ),
                 ),
@@ -150,13 +159,31 @@ class ConversationTile extends StatelessWidget {
         ),
       ),
     );
-    return selected
-        ? Material(color: AppColors.of(context).selectedFill, child: tile)
-        : tile;
+    return selected ? Material(color: colors.selectedFill, child: tile) : tile;
   }
 
-  List<StatusPill> _chips(BuildContext context) {
-    final colors = AppColors.of(context);
+  Widget _previewRow(String preview, {StatusPill? status, TextStyle? style}) {
+    final text = Text(
+      preview,
+      style: style,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (status == null) return text;
+    return Row(
+      spacing: AppSpacing.sm,
+      children: [
+        Expanded(child: text),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 110),
+          child: status,
+        ),
+      ],
+    );
+  }
+
+  /// Mục đầu luôn là ai đang giữ.
+  List<StatusPill> _chips(AppColors colors) {
     final c = conversation;
     return [
       _statusChip(colors),
@@ -171,7 +198,8 @@ class ConversationTile extends StatelessWidget {
     ];
   }
 
-  StatusPill _statusChip(AppColors colors) {
+  /// [short]: tên trợ lý chỉ còn "AI"; trong hội thoại có tên đầy đủ.
+  StatusPill _statusChip(AppColors colors, {bool short = false}) {
     final c = conversation;
     switch (c.handlerFor(myUserId, now)) {
       case ConversationHandler.closed:
@@ -203,7 +231,9 @@ class ConversationTile extends StatelessWidget {
       case ConversationHandler.ai:
         final agent = c.agent.label.trim();
         return StatusPill(
-          AppStrings.chipAi(agent.isEmpty ? AppStrings.aiAgent : agent),
+          short
+              ? AppStrings.ai
+              : AppStrings.chipAi(agent.isEmpty ? AppStrings.aiAgent : agent),
           icon: Icons.auto_awesome,
           color: colors.aiInk,
           plain: true,

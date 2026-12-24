@@ -38,6 +38,12 @@ void main() {
     await app.settle();
   }
 
+  /// Mở nút lọc đang hiện [current] rồi chọn [choice].
+  Future<void> pick(WidgetTester tester, String current, String choice) async {
+    await tap(tester, find.widgetWithText(TextButton, current));
+    await tap(tester, find.widgetWithText(ListTile, choice));
+  }
+
   Future<void> openPeople(WidgetTester tester) async {
     await app.launch(realConversation: true);
     await app.submitLogin();
@@ -51,10 +57,10 @@ void main() {
     await openPeople(tester);
     expect(row('Khách Lan'), findsOneWidget);
     expect(find.text('Đã biết (2)'), findsOneWidget);
-    await tap(tester, find.widgetWithText(ChoiceChip, 'Tiềm năng'));
+    await pick(tester, 'Mọi giai đoạn', 'Tiềm năng');
     expect(row('Khách Lan'), findsNothing);
     expect(row('Khách Minh'), findsOneWidget);
-    await tap(tester, find.widgetWithText(ChoiceChip, 'Mọi giai đoạn'));
+    await pick(tester, 'Tiềm năng', 'Mọi giai đoạn');
     await tap(tester, find.text('Ẩn danh (1)'));
     expect(find.text('Khách ẩn danh'), findsOneWidget);
     await tap(tester, find.text('Đã biết (2)'));
@@ -128,7 +134,7 @@ void main() {
     await setUpApp(tester);
     await openPeople(tester);
     people.allowed = false;
-    await tap(tester, find.widgetWithText(ChoiceChip, 'Tiềm năng'));
+    await pick(tester, 'Mọi giai đoạn', 'Tiềm năng');
     expect(find.textContaining('chưa được dùng phần này'), findsOneWidget);
     expect(row('Khách Lan'), findsNothing);
     app.server

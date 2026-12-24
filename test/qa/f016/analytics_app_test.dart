@@ -10,6 +10,11 @@ import 'package:http/http.dart' as http;
 import '../support/qa_analytics.dart';
 import '../support/qa_server.dart';
 
+/// Chữ hiện ngắn, trình đọc màn hình nghe cả câu.
+Finder _delta(String sentence) => find.byWidgetPredicate(
+  (widget) => widget is Text && widget.semanticsLabel == sentence,
+);
+
 void main() {
   setUpAll(loadRealFont);
 
@@ -53,8 +58,8 @@ void main() {
   testWidgets('F016 mở ra 7 ngày, đủ ba khối; đổi khoảng', (tester) async {
     await openReport(tester);
     expect(find.text('1.234'), findsOneWidget);
-    expect(find.text('Tăng 12,5%, tốt hơn kỳ trước'), findsOneWidget);
-    expect(find.text('Tăng 25,0%, kém hơn kỳ trước'), findsOneWidget);
+    expect(_delta('Tăng 12,5%, tốt hơn kỳ trước'), findsOneWidget);
+    expect(_delta('Tăng 25,0%, kém hơn kỳ trước'), findsOneWidget);
     expect(find.text('Chưa có kỳ trước để so'), findsOneWidget);
     expect(find.textContaining('Asia/Ho_Chi_Minh'), findsOneWidget);
     expect(find.text('Bot Lễ Tân'), findsOneWidget);

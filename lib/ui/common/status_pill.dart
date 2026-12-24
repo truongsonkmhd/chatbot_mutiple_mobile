@@ -55,6 +55,8 @@ class StatusPill extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
+                maxLines: plain ? 1 : null,
+                overflow: plain ? TextOverflow.ellipsis : null,
                 style: theme.textTheme.labelMedium?.copyWith(
                   color: ink,
                   fontWeight: plain ? FontWeight.w500 : FontWeight.w600,

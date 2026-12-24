@@ -10,6 +10,7 @@ import '../../models/ticket.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/ticket_repository.dart';
+import '../common/section_card.dart';
 import '../common/section_views.dart';
 import '../common/stale_strip.dart';
 import '../conversation/teammate_sheet.dart';
@@ -261,37 +262,52 @@ class _TicketScreenState extends State<TicketScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.only(bottom: AppSpacing.xl),
           children: [
-            _header(ticket),
-            if (_canManage) _mainAction(ticket),
-            ..._facts(ticket),
+            SectionCard(
+              children: [_header(ticket), if (_canManage) _mainAction(ticket)],
+            ),
+            SectionCard(children: _facts(ticket)),
             ..._conversations(detail),
-            const SectionHeading(TicketStrings.description),
-            _text(ticket.description ?? TicketStrings.noDescription),
-            if (ticket.aiSummary case final summary?) ...[
-              const SectionHeading(TicketStrings.aiSummary),
-              _text(summary),
-            ],
-            if (ticket.outcome case final outcome?) ...[
-              const SectionHeading(TicketStrings.outcome),
-              _text(TicketStrings.outcomeLabel(outcome)),
-              if (ticket.customerMessage case final message?)
-                _fact(TicketStrings.customerMessage, message),
-            ],
-            ..._ai(detail),
-            const SectionHeading(TicketStrings.activity),
-            _commentButtons(detail),
-            if (detail.activities.isEmpty)
-              _text(TicketStrings.activityEmpty)
-            else
-              _text(TicketStrings.activityOrder),
-            for (final activity in detail.activities.reversed)
-              TicketActivityTile(
-                key: ValueKey(activity.id),
-                activity: activity,
-                ticket: ticket,
-                userId: _viewModel.userId,
-                now: widget.clock.now(),
+            SectionCard(
+              title: TicketStrings.description,
+              children: [
+                SectionText(ticket.description ?? TicketStrings.noDescription),
+              ],
+            ),
+            if (ticket.aiSummary case final summary?)
+              SectionCard(
+                title: TicketStrings.aiSummary,
+                children: [SectionText(summary)],
               ),
+            if (ticket.outcome case final outcome?)
+              SectionCard(
+                title: TicketStrings.outcome,
+                children: [
+                  SectionText(TicketStrings.outcomeLabel(outcome)),
+                  if (ticket.customerMessage case final message?)
+                    _fact(TicketStrings.customerMessage, message),
+                ],
+              ),
+            ..._ai(detail),
+            SectionCard(
+              title: TicketStrings.activity,
+              children: [
+                _commentButtons(detail),
+                SectionText(
+                  detail.activities.isEmpty
+                      ? TicketStrings.activityEmpty
+                      : TicketStrings.activityOrder,
+                  muted: true,
+                ),
+                for (final activity in detail.activities.reversed)
+                  TicketActivityTile(
+                    key: ValueKey(activity.id),
+                    activity: activity,
+                    ticket: ticket,
+                    userId: _viewModel.userId,
+                    now: widget.clock.now(),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -302,7 +318,12 @@ class _TicketScreenState extends State<TicketScreen> {
     final theme = Theme.of(context);
     final original = ticket.originalTitle;
     return Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: AppSpacing.sm,
@@ -327,7 +348,12 @@ class _TicketScreenState extends State<TicketScreen> {
   Widget _mainAction(Ticket ticket) {
     final work = _viewModel.work;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.xs,
+        AppSpacing.lg,
+        AppSpacing.sm,
+      ),
       child: ticket.status.settled
           ? OutlinedButton(
               onPressed: work == null ? () => unawaited(_reopen()) : null,
@@ -376,7 +402,7 @@ class _TicketScreenState extends State<TicketScreen> {
         Semantics(
           container: true,
           liveRegion: true,
-          child: _text(TicketStrings.saving),
+          child: const SectionText(TicketStrings.saving, muted: true),
         ),
       _fact(TicketStrings.customer, switch ((
         ticket.customerName,
@@ -397,22 +423,21 @@ class _TicketScreenState extends State<TicketScreen> {
     ];
   }
 
-  /// Nhãn và giá trị, xếp dọc để chữ lớn không tràn.
   Widget _fact(
     String label,
     String value, {
     String? change,
     Future<void> Function()? onChange,
-  }) => ListTile(
-    title: Text(value),
-    subtitle: Text(label),
+  }) => FactRow(
+    label,
+    value,
     trailing: _canManage && onChange != null
         ? IconButton(
             tooltip: change,
             onPressed: _viewModel.work == null
                 ? () => unawaited(onChange())
                 : null,
-            icon: const Icon(Icons.edit_outlined),
+            icon: const Icon(Icons.edit_outlined, size: 20),
           )
         : null,
   );
@@ -428,20 +453,24 @@ class _TicketScreenState extends State<TicketScreen> {
     }
     final newestFirst = detail.sessionIds.reversed.toList();
     return [
-      const SectionHeading(TicketStrings.conversations),
-      for (final (index, sessionId) in newestFirst.indexed)
-        ListTile(
-          leading: const Icon(Icons.forum_outlined),
-          title: Text(
-            newestFirst.length == 1
-                ? TicketStrings.openConversation
-                : index == 0
-                ? TicketStrings.openLatestConversation
-                : TicketStrings.openOlderConversation(index),
-          ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => unawaited(_openConversation(open, sessionId)),
-        ),
+      SectionCard(
+        title: TicketStrings.conversations,
+        children: [
+          for (final (index, sessionId) in newestFirst.indexed)
+            ListTile(
+              leading: const Icon(Icons.forum_outlined),
+              title: Text(
+                newestFirst.length == 1
+                    ? TicketStrings.openConversation
+                    : index == 0
+                    ? TicketStrings.openLatestConversation
+                    : TicketStrings.openOlderConversation(index),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => unawaited(_openConversation(open, sessionId)),
+            ),
+        ],
+      ),
     ];
   }
 
@@ -454,19 +483,29 @@ class _TicketScreenState extends State<TicketScreen> {
     if (run == null && !awaiting) return const [];
     final findings = _viewModel.findings;
     return [
-      const SectionHeading(TicketStrings.ai),
-      if (run != null)
-        _fact(TicketStrings.runLabel(run), TicketStrings.runStatus(run.status)),
-      if (findings?.proposal case final proposal?)
-        _fact(TicketStrings.proposal, TicketStrings.proposalStatus(proposal)),
-      if (findings != null && findings.hasCause)
-        _fact(
-          TicketStrings.cause,
-          findings.causeReviewed
-              ? TicketStrings.causeReviewed
-              : TicketStrings.causeUnreviewed,
-        ),
-      _text(TicketStrings.aiOnWeb),
+      SectionCard(
+        title: TicketStrings.ai,
+        children: [
+          if (run != null)
+            _fact(
+              TicketStrings.runLabel(run),
+              TicketStrings.runStatus(run.status),
+            ),
+          if (findings?.proposal case final proposal?)
+            _fact(
+              TicketStrings.proposal,
+              TicketStrings.proposalStatus(proposal),
+            ),
+          if (findings != null && findings.hasCause)
+            _fact(
+              TicketStrings.cause,
+              findings.causeReviewed
+                  ? TicketStrings.causeReviewed
+                  : TicketStrings.causeUnreviewed,
+            ),
+          const SectionText(TicketStrings.aiOnWeb, muted: true),
+        ],
+      ),
     ];
   }
 
@@ -496,13 +535,5 @@ class _TicketScreenState extends State<TicketScreen> {
           ),
       ],
     ),
-  );
-
-  Widget _text(String text) => Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppSpacing.lg,
-      vertical: AppSpacing.xs,
-    ),
-    child: Text(text),
   );
 }

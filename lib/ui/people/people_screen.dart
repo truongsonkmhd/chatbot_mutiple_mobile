@@ -9,6 +9,7 @@ import '../../core/clock.dart';
 import '../../models/person.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/people_repository.dart';
+import '../common/filters.dart';
 import '../common/search_box.dart';
 import '../common/section_views.dart';
 import '../common/stale_strip.dart';
@@ -166,11 +167,11 @@ class _PeopleScreenState extends State<PeopleScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ChipRow(
+        TabStrip(
           label: PeopleStrings.filterGroup,
           children: [
             for (final group in PeopleGroup.values)
-              _chip(
+              TextTab(
                 stats == null
                     ? PeopleStrings.groupLabel(group)
                     : AppStrings.withCount(
@@ -183,32 +184,35 @@ class _PeopleScreenState extends State<PeopleScreen> {
           ],
         ),
         ChipRow(
-          label: PeopleStrings.filterStage,
+          label: PeopleStrings.filters,
           children: [
-            for (final stage in const [
-              null,
-              PersonStage.visitor,
-              PersonStage.lead,
-              PersonStage.customer,
-            ])
-              _chip(
-                stage == null
-                    ? PeopleStrings.allStages
-                    : PeopleStrings.stageLabel(stage),
-                selected: stage == query.stage,
-                onTap: () => _viewModel.selectStage(stage),
-              ),
+            FilterButton<PersonStage?>(
+              label: PeopleStrings.filterStage,
+              value: query.stage,
+              choices: [
+                (null, PeopleStrings.allStages),
+                for (final stage in const [
+                  PersonStage.visitor,
+                  PersonStage.lead,
+                  PersonStage.customer,
+                ])
+                  (stage, PeopleStrings.stageLabel(stage)),
+              ],
+              onSelected: _viewModel.selectStage,
+            ),
           ],
         ),
         if (stats != null)
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.lg,
-              vertical: AppSpacing.sm,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.sm,
             ),
             child: Text(
               PeopleStrings.stats(stats),
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 color: Theme.of(context).colorScheme.onSurfaceVariant,
               ),
             ),
@@ -217,16 +221,6 @@ class _PeopleScreenState extends State<PeopleScreen> {
       ],
     );
   }
-
-  Widget _chip(
-    String label, {
-    required bool selected,
-    required VoidCallback onTap,
-  }) => ChoiceChip(
-    label: Text(label),
-    selected: selected,
-    onSelected: (_) => onTap(),
-  );
 
   Widget _body() {
     final rows = _viewModel.rows;

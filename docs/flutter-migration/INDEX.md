@@ -23,9 +23,9 @@
 | F014 | Trang cá nhân: tên, ảnh đại diện, đổi mật khẩu, bật tắt đang trực | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 | F015 | Phiếu hỗ trợ: danh sách, chi tiết, nhận, giải quyết, ghi chú, nhắn khách, tạo từ hội thoại | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 | F016 | Báo cáo: số liệu theo kỳ, biểu đồ, cảm xúc khách, bảng nhân viên | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
-| F017 | Giao diện kiểu ứng dụng nhắn tin: thanh trên xanh có ô tìm, bốn mục ở thanh dưới, bong bóng mới; sáng và tối | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
+| F017 | Giao diện kiểu ứng dụng nhắn tin: thanh trên xanh có ô tìm, bốn mục ở thanh dưới, bong bóng mới; danh sách và bộ lọc gọn, màn chi tiết chia khối, biểu tượng app và màn chờ riêng; sáng và tối | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 
-Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 1444/1444 đạt, kiểm thử Kotlin 32/32 đạt, build được APK bản debug và bản phát hành.
+Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 1447/1447 đạt, kiểm thử Kotlin 32/32 đạt, build được APK bản debug và bản phát hành.
 
 Đã thử trên máy ảo Android 15 với máy chủ giả:
 
