@@ -205,15 +205,12 @@ void main() {
       expect(exists('cache/$id/a.pdf'), isFalse);
     });
 
-    test('Android: cả lượt hỏng thì dọn bản đã chép và báo rõ', () async {
+    test('Android: cả lượt hỏng thì dọn bản đã chép', () async {
       Directory('${app.path}/cache').createSync();
       await expectLater(
         pickIn('code_cache', () async {
           write('cache/$id/a.pdf');
-          throw PlatformException(
-            code: 'Exception',
-            message: 'java.lang.Exception: Failed to read file: content://x',
-          );
+          throw PlatformException(code: 'invalid_image');
         }),
         throwsA(
           isA<ImagePickException>().having(

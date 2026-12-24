@@ -1,9 +1,11 @@
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../models/outgoing_attachment.dart';
 import '../repositories/image_library.dart';
+import 'android_documents.dart';
 import 'document_format.dart';
 import 'image_format.dart';
 import 'image_metadata.dart';
@@ -53,20 +55,24 @@ final class DeviceImageLibrary implements ImageLibrary {
     return _pick((_) => _openFiles(), (files) => _readFiles(files, limit));
   }
 
-  static Future<List<XFile>> _openDocuments() => openFiles(
-    acceptedTypeGroups: [
-      XTypeGroup(
-        mimeTypes: [
-          for (final format in DocumentFormat.values) format.contentType,
-          // Tên khác của CSV trên một số máy Android.
-          'text/comma-separated-values',
-        ],
-        uniformTypeIdentifiers: [
-          for (final format in DocumentFormat.values) format.appleType,
-        ],
-      ),
-    ],
-  );
+  static Future<List<XFile>> _openDocuments() {
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      return openAndroidDocuments([
+        for (final format in DocumentFormat.values) format.contentType,
+        // Tên khác của CSV trên một số máy.
+        'text/comma-separated-values',
+      ]);
+    }
+    return openFiles(
+      acceptedTypeGroups: [
+        XTypeGroup(
+          uniformTypeIdentifiers: [
+            for (final format in DocumentFormat.values) format.appleType,
+          ],
+        ),
+      ],
+    );
+  }
 
   /// Đọc xong thì xóa mọi bản sao tạm, kể cả của mục bị bỏ.
   Future<T> _pick<T>(
@@ -105,9 +111,6 @@ final class DeviceImageLibrary implements ImageLibrary {
             when error.code.endsWith('_access_denied') ||
                 error.code.endsWith('_access_restricted') =>
           ImagePickError.permissionDenied,
-        // Trình chọn tệp Android bỏ cả lượt khi có một tệp không đọc được.
-        _ when error.message?.contains('Failed to read file') ?? false =>
-          ImagePickError.unreadable,
         _ => ImagePickError.unavailable,
       };
 
