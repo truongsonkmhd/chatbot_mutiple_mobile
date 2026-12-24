@@ -52,6 +52,7 @@ class ConversationScreen extends StatefulWidget {
     this.zalo,
     this.reloads,
     this.tickets,
+    this.onHandled,
   });
 
   final String sessionId;
@@ -69,6 +70,9 @@ class ConversationScreen extends StatefulWidget {
 
   /// null thì không tạo được phiếu hỗ trợ từ đây.
   final TicketRepository? tickets;
+
+  /// Vừa đổi tình trạng hội thoại xong.
+  final VoidCallback? onHandled;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
@@ -131,6 +135,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
       clock: widget.clock,
       onNotice: _showMessage,
       zalo: widget.zalo,
+      onHandled: widget.onHandled,
     )..addListener(_onChanged);
     _viewModel.start();
     widget.reloads?.addListener(_viewModel.reload);

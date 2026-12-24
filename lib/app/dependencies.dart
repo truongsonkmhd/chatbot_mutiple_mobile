@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../core/clock.dart';
 import '../repositories/analytics_repository.dart';
 import '../repositories/auth_repository.dart';
@@ -73,11 +75,16 @@ final class AppDependencies {
   /// null thì app không có phần báo cáo.
   final AnalyticsRepository? analytics;
 
+  /// Tăng mỗi khi người dùng vừa đổi tình trạng một hội thoại, để danh sách
+  /// nằm cạnh cập nhật ngay.
+  final handled = ValueNotifier(0);
+
   /// Số tin sẽ mất nếu đăng xuất lúc này.
   int get unsentCount => outbox.unsentCount + (zalo?.outbox.unsentCount ?? 0);
 
   /// Các phần nghe [auth] phải hủy trước.
   void dispose() {
+    handled.dispose();
     _presence?.dispose();
     push?.dispose();
     zalo?.outbox.dispose();

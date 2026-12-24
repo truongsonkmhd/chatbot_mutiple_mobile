@@ -32,6 +32,7 @@ class InboxScreen extends StatefulWidget {
     this.unsentCount,
     this.push,
     this.sections = const [],
+    this.handled,
   });
 
   final AuthRepository auth;
@@ -49,6 +50,9 @@ class InboxScreen extends StatefulWidget {
 
   /// Các phần khác của app.
   final List<AppSection> sections;
+
+  /// Báo khi tình trạng hội thoại ở cột bên cạnh vừa đổi.
+  final Listenable? handled;
 
   @override
   State<InboxScreen> createState() => _InboxScreenState();
@@ -74,15 +78,22 @@ class _InboxScreenState extends State<InboxScreen> {
       onHide: _viewModel.hide,
       onShow: _viewModel.show,
     );
+    widget.handled?.addListener(_onHandled);
   }
 
   @override
   void dispose() {
+    widget.handled?.removeListener(_onHandled);
     _lifecycle.dispose();
     _viewModel.dispose();
     _scroll.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  /// Hội thoại che danh sách thì thôi: đằng nào cũng tải lại khi quay về.
+  void _onHandled() {
+    if (OpenConversation.of(context) != null) _viewModel.reload();
   }
 
   void _announceWaiting() {

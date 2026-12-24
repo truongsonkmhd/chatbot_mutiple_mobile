@@ -282,6 +282,8 @@ class _TicketCreateScreenState extends State<TicketCreateScreen> {
         children: [
           for (final priority in TicketPriority.choices)
             ChoiceChip(
+              // Dấu tích sẽ đè lên biểu tượng.
+              showCheckmark: false,
               avatar: Icon(ticketPriorityIcon(priority), size: 18),
               label: Text(TicketStrings.priorityLabel(priority)),
               selected: priority == _priority,

@@ -105,6 +105,23 @@ void main() {
     expect(selected(app), [false, false, false]);
   });
 
+  testWidgets('trả lại cho AI: dòng bên trái đổi ngay', (tester) async {
+    final app = await opened(tester);
+    await app.open(1);
+    expect(find.text('Bạn'), findsNWidgets(3));
+    await tester.tap(find.text('Trả lại cho AI'));
+    await app.settle();
+    final confirm = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('Trả lại cho AI'),
+    );
+    if (confirm.evaluate().isNotEmpty) {
+      await tester.tap(confirm);
+      await app.settle();
+    }
+    expect(find.text('Bạn'), findsNWidgets(2));
+  });
+
   testWidgets('tìm trong danh sách khi hội thoại đang mở', (tester) async {
     final app = await opened(tester);
     await app.open(1);

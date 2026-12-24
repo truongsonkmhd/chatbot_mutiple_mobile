@@ -156,16 +156,19 @@ class ListPane extends StatelessWidget {
             top: 0,
             right: 0,
             bottom: 0,
-            child: Row(
-              children: [
-                const VerticalDivider(width: _dividerWidth),
-                Expanded(
-                  // Hội thoại che lên trên: không để máy đọc đọc phần này.
-                  child: openSessionId == null
-                      ? const _NothingOpen()
-                      : const Material(),
-                ),
-              ],
+            // Nền cho đường kẻ, vốn trong suốt.
+            child: Material(
+              child: Row(
+                children: [
+                  const VerticalDivider(width: _dividerWidth),
+                  Expanded(
+                    // Hội thoại che lên trên: không để máy đọc đọc phần này.
+                    child: openSessionId == null
+                        ? const _NothingOpen()
+                        : const SizedBox.expand(),
+                  ),
+                ],
+              ),
             ),
           ),
       ],

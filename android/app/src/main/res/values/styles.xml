@@ -13,6 +13,9 @@
 
          This Theme is only used starting with V2 of Flutter's Android embedding. -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+        <!-- Khung chọn mặc định vẽ viền quanh cả app khi dùng bàn phím rời;
+             Flutter tự vẽ chỗ đang chọn. -->
+        <item name="android:defaultFocusHighlightEnabled">false</item>
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
 </resources>

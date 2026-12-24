@@ -47,6 +47,7 @@ Widget _inbox(
   unsentCount: () => dependencies.unsentCount,
   push: dependencies.push,
   sections: appSections(dependencies),
+  handled: dependencies.handled,
 );
 
 Widget _conversation(
@@ -63,6 +64,7 @@ Widget _conversation(
   clock: dependencies.clock,
   reloads: dependencies.push?.reloads,
   tickets: dependencies.tickets,
+  onHandled: () => dependencies.handled.value++,
 );
 
 /// Gốc của app: chọn màn theo phiên đăng nhập.

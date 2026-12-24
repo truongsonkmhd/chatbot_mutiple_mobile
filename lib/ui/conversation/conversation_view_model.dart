@@ -38,6 +38,7 @@ class ConversationViewModel extends ChangeNotifier {
     required this._outbox,
     required this._clock,
     this.onNotice,
+    this.onHandled,
     ZaloChannel? zalo,
   }) {
     _poller = Poller(
@@ -68,6 +69,9 @@ class ConversationViewModel extends ChangeNotifier {
 
   /// Báo việc xảy ra ngoài thao tác của người dùng.
   final ValueChanged<String>? onNotice;
+
+  /// Gọi sau mỗi lệnh đã xong trên máy chủ.
+  final VoidCallback? onHandled;
 
   final AuthRepository _auth;
   final ConversationRepository _conversations;
@@ -341,6 +345,7 @@ class ConversationViewModel extends ChangeNotifier {
           canViewAll: user.canViewAllChats,
         );
         handedOver = true;
+        onHandled?.call();
         return (succeeded: true, message: AppStrings.assigned(assignee.label));
       }
       final after = await switch (action) {
@@ -360,6 +365,7 @@ class ConversationViewModel extends ChangeNotifier {
         ThreadAction.assign => throw StateError('Thiếu người nhận'),
       };
       if (!_disposed) _accept(after);
+      onHandled?.call();
       return (succeeded: true, message: _successText(action, before));
     } on SessionChangedFailure {
       return null;
