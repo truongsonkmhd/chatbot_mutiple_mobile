@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../app/ticket_strings.dart';
 import '../../app/zalo_image_strings.dart';
 import '../../app/zalo_strings.dart';
 import '../../core/clock.dart';
@@ -18,9 +19,12 @@ import '../../repositories/auth_repository.dart';
 import '../../repositories/conversation_repository.dart';
 import '../../repositories/image_library.dart';
 import '../../repositories/outbox.dart';
+import '../../repositories/ticket_repository.dart';
 import '../../repositories/zalo_repository.dart';
 import '../common/failure_text.dart';
 import '../common/stale_strip.dart';
+import '../tickets/ticket_create_screen.dart';
+import '../tickets/ticket_screen.dart';
 import 'composer.dart';
 import 'conversation_banner.dart';
 import 'conversation_drafts.dart';
@@ -47,6 +51,7 @@ class ConversationScreen extends StatefulWidget {
     required this.clock,
     this.zalo,
     this.reloads,
+    this.tickets,
   });
 
   final String sessionId;
@@ -61,6 +66,9 @@ class ConversationScreen extends StatefulWidget {
 
   /// Báo khi cần tải lại ngay.
   final Listenable? reloads;
+
+  /// null thì không tạo được phiếu hỗ trợ từ đây.
+  final TicketRepository? tickets;
 
   @override
   State<ConversationScreen> createState() => _ConversationScreenState();
@@ -552,6 +560,41 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _ => AppStrings.libraryUnavailable,
   });
 
+  bool get _canCreateTicket =>
+      widget.tickets != null &&
+      switch (widget.auth.state) {
+        SignedIn(:final user) => user.canManageTickets,
+        _ => false,
+      };
+
+  /// Tạo phiếu từ hội thoại này, hoặc mở phiếu nó đã có.
+  Future<void> _createTicket() async {
+    final tickets = widget.tickets!;
+    final navigator = Navigator.of(context);
+    FocusScope.of(context).unfocus();
+    final ticketId = await navigator.push<String>(
+      MaterialPageRoute(
+        builder: (_) => TicketCreateScreen(
+          auth: widget.auth,
+          tickets: tickets,
+          sessionId: widget.sessionId,
+        ),
+      ),
+    );
+    if (!mounted || ticketId == null) return;
+    await navigator.push<void>(
+      MaterialPageRoute(
+        builder: (_) => TicketScreen(
+          ticketId: ticketId,
+          auth: widget.auth,
+          tickets: tickets,
+          loadTeammates: widget.conversations.teammates,
+          clock: widget.clock,
+        ),
+      ),
+    );
+  }
+
   Future<_Source?> _askSource() => showModalBottomSheet<_Source>(
     context: context,
     showDragHandle: true,
@@ -894,6 +937,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   enabled: !busy,
                   value: () => unawaited(_assign()),
                   child: const Text(AppStrings.assign),
+                ),
+              if (_canCreateTicket)
+                PopupMenuItem(
+                  value: () => unawaited(_createTicket()),
+                  child: const Text(TicketStrings.create),
                 ),
               if (releaseInMenu)
                 PopupMenuItem(

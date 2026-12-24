@@ -62,6 +62,7 @@ Widget _conversation(
   zalo: dependencies.zalo,
   clock: dependencies.clock,
   reloads: dependencies.push?.reloads,
+  tickets: dependencies.tickets,
 );
 
 /// Gốc của app: chọn màn theo phiên đăng nhập.

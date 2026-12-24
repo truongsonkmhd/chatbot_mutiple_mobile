@@ -83,6 +83,36 @@ void main() {
     expect(find.text('Hoạt động'), findsOneWidget);
   });
 
+  testWidgets('F015 từ hội thoại: mở phiếu đã có, rồi về lại hội thoại', (
+    tester,
+  ) async {
+    await setUpApp(tester);
+    await app.launch(realConversation: true);
+    await app.submitLogin();
+    await app.open(1);
+    await tap(tester, find.byTooltip('Thêm thao tác'));
+    await tap(tester, find.text('Tạo phiếu'));
+    await tap(tester, filled('Mở phiếu'));
+    expect(find.text('Hoạt động'), findsOneWidget);
+    expect(find.text('Mở cuộc trò chuyện'), findsNothing);
+    await tester.pageBack();
+    await app.settle();
+    expect(app.bubbles(), ['Khách hỏi 1']);
+  });
+
+  testWidgets('F015 không có quyền quản lý thì hội thoại không có nút tạo', (
+    tester,
+  ) async {
+    await setUpApp(tester);
+    app.server.an.permissions = {...app.server.an.permissions}
+      ..remove('manage_tickets');
+    await app.launch(realConversation: true);
+    await app.submitLogin();
+    await app.open(1);
+    await tap(tester, find.byTooltip('Thêm thao tác'));
+    expect(find.text('Tạo phiếu'), findsNothing);
+  });
+
   testWidgets('F015 giao việc, đổi trạng thái; danh sách theo kịp', (
     tester,
   ) async {
