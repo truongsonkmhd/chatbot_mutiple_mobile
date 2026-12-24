@@ -7,6 +7,7 @@ import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/ui/inbox/conversation_tile.dart';
 import 'package:chatbot_mutiple_mobile/ui/inbox/inbox_screen.dart';
 import 'package:chatbot_mutiple_mobile/ui/inbox/inbox_view_model.dart';
+import 'package:chatbot_mutiple_mobile/ui/inbox/open_conversation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -31,15 +32,22 @@ void main() {
     onOpen = (id) async => opened.add(id);
   });
 
-  Future<void> pumpInbox(WidgetTester tester, {ThemeData? theme}) async {
+  Future<void> pumpInbox(
+    WidgetTester tester, {
+    ThemeData? theme,
+    String? beside,
+  }) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: theme ?? AppTheme.light,
-        home: InboxScreen(
-          auth: auth,
-          inbox: inbox,
-          clock: clock,
-          onOpen: (id) => onOpen(id),
+        home: OpenConversation(
+          sessionId: beside,
+          child: InboxScreen(
+            auth: auth,
+            inbox: inbox,
+            clock: clock,
+            onOpen: (id) => onOpen(id),
+          ),
         ),
       ),
     );
@@ -474,6 +482,28 @@ void main() {
     ('sáng', AppTheme.light),
     ('tối', AppTheme.dark),
   ]) {
+    testWidgets('dòng đang mở ở cột bên: tô, đọc được, nền $name', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      inbox.rows = summaries(3);
+      await pumpInbox(tester, theme: theme, beside: 's1');
+      final tiles = find.byType(ConversationTile);
+      expect(
+        tester.getSemantics(tiles.at(1)),
+        isSemantics(isButton: true, isSelected: true),
+      );
+      expect(
+        tester.getSemantics(tiles.at(0)),
+        isNot(isSemantics(isSelected: true)),
+      );
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      // Vẫn chạm được.
+      await tester.tap(find.text('Khách 1'));
+      expect(opened, ['s1']);
+      semantics.dispose();
+    });
+
     for (final scale in [1.0, 2.0]) {
       testWidgets('360x800, nền $name, chữ x$scale: không tràn', (
         tester,

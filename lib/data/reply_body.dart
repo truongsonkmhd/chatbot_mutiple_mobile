@@ -1,8 +1,8 @@
 import 'dart:convert';
-
-import 'package:flutter/foundation.dart';
+import 'dart:typed_data';
 
 import '../models/outgoing_attachment.dart';
+import 'heavy_work.dart';
 import 'image_format.dart';
 
 typedef _Reply = ({
@@ -10,9 +10,6 @@ typedef _Reply = ({
   String clientId,
   List<OutgoingAttachment> attachments,
 });
-
-/// Từ cỡ này mã hóa ở isolate riêng để giao diện không khựng.
-const _isolateThreshold = 128 * 1024;
 
 /// Thân JSON của một tin trả lời.
 ///
@@ -24,7 +21,7 @@ Future<Uint8List> encodeReply({
 }) async {
   final reply = (text: text, clientId: clientId, attachments: attachments);
   final size = attachments.fold(0, (sum, file) => sum + file.bytes.length);
-  return size < _isolateThreshold ? _encode(reply) : compute(_encode, reply);
+  return runBySize(_encode, reply, size: size);
 }
 
 Uint8List _encode(_Reply reply) {

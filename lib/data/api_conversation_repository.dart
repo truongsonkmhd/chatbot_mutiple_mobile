@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show listEquals;
 
+import '../app/config.dart';
 import '../core/failure.dart';
 import '../models/conversation.dart';
 import '../models/message.dart';
@@ -10,6 +11,7 @@ import '../models/outgoing_attachment.dart';
 import '../models/user.dart';
 import '../repositories/conversation_repository.dart';
 import 'api_client.dart';
+import 'heavy_work.dart';
 import 'json_mappers.dart';
 import 'reply_body.dart';
 
@@ -17,10 +19,16 @@ typedef _Read = ({String sessionId, Uint8List body, ConversationDetail detail});
 
 final class ApiConversationRepository implements ConversationRepository {
   ApiConversationRepository(this._api) {
-    _api.onSessionChanged(() => _last = null);
+    _api.onSessionChanged(() {
+      _session++;
+      _last = null;
+    });
   }
 
   final ApiClient _api;
+
+  /// Tăng mỗi khi phiên đổi.
+  int _session = 0;
 
   /// Hội thoại đọc gần nhất. Phần lớn lượt làm mới nhận lại đúng nội dung cũ,
   /// khi đó dùng lại, khỏi giải mã.
@@ -37,7 +45,7 @@ final class ApiConversationRepository implements ConversationRepository {
         listEquals(last.body, body)) {
       return last.detail;
     }
-    final detail = _detail(ApiTransport.decodeBytes(body));
+    final detail = await _decode(body);
     _last = (sessionId: sessionId, body: body, detail: detail);
     return detail;
   }
@@ -196,8 +204,8 @@ final class ApiConversationRepository implements ConversationRepository {
     Duration timeout = ApiClient.defaultTimeout,
   }) async {
     try {
-      return _detail(
-        await _api.post(
+      return await _decode(
+        await _api.postBytes(
           _action(sessionId, action),
           json: json,
           timeout: timeout,
@@ -227,18 +235,43 @@ final class ApiConversationRepository implements ConversationRepository {
   }
 
   /// Bản đã đọc, thêm ghi chú vừa lưu.
-  ConversationDetail _withNote(_Read read, int id, Object? saved) {
-    if (read.detail.notes.any((note) => note.id == id)) return read.detail;
-    final json = jsonObject(ApiTransport.decodeBytes(read.body));
-    final notes = json['notes'];
-    return _detail({
-      ...json,
-      'notes': [if (notes is List<Object?>) ...notes, saved],
-    });
+  Future<ConversationDetail> _withNote(
+    _Read read,
+    int id,
+    Object? saved,
+  ) async => read.detail.notes.any((note) => note.id == id)
+      ? read.detail
+      : await _decode(read.body, extraNote: saved);
+
+  /// Hội thoại dài giải mã ở isolate riêng; phiên có thể đổi trong lúc đó.
+  Future<ConversationDetail> _decode(
+    Uint8List body, {
+    Object? extraNote,
+  }) async {
+    final session = _session;
+    final detail = await runBySize(_detailFrom, (
+      body: body,
+      extraNote: extraNote,
+      config: _api.config,
+    ), size: body.length);
+    if (session != _session) throw const SessionChangedFailure();
+    return detail;
   }
 
-  ConversationDetail _detail(Object? json) =>
-      detailFromJson(json, resolveFile: _api.config.resolveFile);
+  static ConversationDetail _detailFrom(
+    ({Uint8List body, Object? extraNote, AppConfig config}) input,
+  ) {
+    var json = ApiTransport.decodeBytes(input.body);
+    if (input.extraNote case final extra?) {
+      final before = jsonObject(json);
+      final notes = before['notes'];
+      json = {
+        ...before,
+        'notes': [if (notes is List<Object?>) ...notes, extra],
+      };
+    }
+    return detailFromJson(json, resolveFile: input.config.resolveFile);
+  }
 
   static bool _isHeldBy(ConversationDetail detail, String userId) =>
       detail.status != ConversationStatus.closed && detail.userId == userId;

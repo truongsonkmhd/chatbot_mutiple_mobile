@@ -20,6 +20,7 @@ import '../push/push_prompt_strip.dart';
 import '../push/push_settings_screen.dart';
 import 'conversation_tile.dart';
 import 'inbox_view_model.dart';
+import 'open_conversation.dart';
 
 class InboxScreen extends StatefulWidget {
   const InboxScreen({
@@ -346,6 +347,7 @@ class _InboxScreenState extends State<InboxScreen> {
   Widget _list(List<ConversationSummary> rows) {
     final now = widget.clock.now();
     final myUserId = _user?.id ?? '';
+    final openSessionId = OpenConversation.of(context);
     final hasFooter = _viewModel.hasMore || _viewModel.loadingMore;
     return Stack(
       children: [
@@ -371,6 +373,7 @@ class _InboxScreenState extends State<InboxScreen> {
                   conversation: row,
                   myUserId: myUserId,
                   now: now,
+                  selected: row.sessionId == openSessionId,
                   onTap: () => unawaited(_open(row.sessionId)),
                 );
               },

@@ -12,12 +12,16 @@ class ConversationTile extends StatelessWidget {
     required this.myUserId,
     required this.now,
     required this.onTap,
+    this.selected = false,
   });
 
   final ConversationSummary conversation;
   final String myUserId;
   final DateTime now;
   final VoidCallback onTap;
+
+  /// Đang mở ở cột bên cạnh.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -38,8 +42,9 @@ class ConversationTile extends StatelessWidget {
     final chips = _chips(context);
     final channel = AppStrings.channelLabel(c.channel);
 
-    return Semantics(
+    final tile = Semantics(
       button: true,
+      selected: selected ? true : null,
       label: AppStrings.conversationLabel(
         name: name,
         channel: page.isEmpty ? channel : '$channel, $page',
@@ -130,6 +135,9 @@ class ConversationTile extends StatelessWidget {
         ),
       ),
     );
+    return selected
+        ? Material(color: AppColors.of(context).aiBubble, child: tile)
+        : tile;
   }
 
   List<_Chip> _chips(BuildContext context) {

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../core/clock.dart';
 import '../core/failure.dart';
 import '../models/message.dart';
+import '../models/outgoing_attachment.dart';
 import '../models/zalo.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/zalo_repository.dart';
@@ -40,6 +41,10 @@ final class MemoryZaloOutbox extends ChangeNotifier implements ZaloOutbox {
   List<ZaloOutgoing> _kept = [];
   final Set<String> _mine = {};
 
+  /// Ảnh theo commandId, cũ trước. Tin tới khách rồi thì thôi giữ.
+  final Map<String, List<OutgoingAttachment>> _images = {};
+  static const _maxHeld = 5;
+
   /// Mỗi hội thoại một hàng clientId chờ gửi; có hàng nghĩa là đang chạy.
   Map<String, Queue<String>> _queues = {};
 
@@ -56,17 +61,23 @@ final class MemoryZaloOutbox extends ChangeNotifier implements ZaloOutbox {
   bool isMine(String commandId) => _mine.contains(commandId);
 
   @override
+  List<OutgoingAttachment> imagesOf(String commandId) =>
+      _images[commandId] ?? const [];
+
+  @override
   void send(
     String sessionId,
     String text, {
+    List<OutgoingAttachment> images = const [],
     required Set<String> knownCommandIds,
   }) {
-    if (_disposed || text.trim().isEmpty) return;
+    if (_disposed || (text.trim().isEmpty && images.isEmpty)) return;
     _start(
       ZaloOutgoing(
         clientId: _newClientId(),
         sessionId: sessionId,
         text: text,
+        images: List.unmodifiable(images),
         createdAt: _clock.now(),
         knownCommandIds: Set.unmodifiable(knownCommandIds),
       ),
@@ -112,6 +123,9 @@ final class MemoryZaloOutbox extends ChangeNotifier implements ZaloOutbox {
         changed = true;
       }
     }
+    for (final send in sends) {
+      if (send.status == ZaloSendStatus.sent) _images.remove(send.commandId);
+    }
     for (final message in local) {
       if (!message.outcomeUnknown) continue;
       final found = message.candidates(
@@ -119,16 +133,23 @@ final class MemoryZaloOutbox extends ChangeNotifier implements ZaloOutbox {
         messages: messages,
         claimed: isMine,
       );
-      // Hai tin cùng chữ thì không biết lệnh là của tin nào: để người dùng gửi
+      // Hai tin giống nhau thì không biết lệnh là của tin nào: để người dùng gửi
       // lại, cùng client_id nên khách không nhận thêm.
       final alone = !local.any(
         (other) =>
             other.isUnsent &&
             other.clientId != message.clientId &&
-            other.text.trim() == message.text.trim(),
+            other.looksLike(message),
       );
       if (found.length == 1 && alone) {
         _mine.add(found.single);
+        if (!sends.any(
+          (send) =>
+              send.commandId == found.single &&
+              send.status == ZaloSendStatus.sent,
+        )) {
+          _hold(found.single, message.images);
+        }
         _messages.remove(message.clientId);
         changed = true;
       } else if (found.isEmpty &&
@@ -182,7 +203,10 @@ final class MemoryZaloOutbox extends ChangeNotifier implements ZaloOutbox {
       SignedIn(:final user) => user.id == _userId,
       _ => false,
     };
-    if (!keepMine) _mine.clear();
+    if (!keepMine) {
+      _mine.clear();
+      _images.clear();
+    }
     _reset();
     if (_signedInUserId(_auth) case final userId?) {
       _userId = userId;
@@ -219,6 +243,12 @@ final class MemoryZaloOutbox extends ChangeNotifier implements ZaloOutbox {
     _queues = {};
   }
 
+  void _hold(String commandId, List<OutgoingAttachment> images) {
+    if (images.isEmpty) return;
+    _images[commandId] = images;
+    if (_images.length > _maxHeld) _images.remove(_images.keys.first);
+  }
+
   void _start(ZaloOutgoing message) {
     _messages[message.clientId] = message;
     final running = _queues[message.sessionId];
@@ -241,7 +271,12 @@ final class MemoryZaloOutbox extends ChangeNotifier implements ZaloOutbox {
       final result = await _attempt(message);
       // Đăng xuất, đổi phiên hoặc dispose trong lúc gửi: không thêm lại.
       if (!identical(_messages[message.clientId], message)) continue;
-      if (result.command case final command?) _mine.add(command.commandId);
+      if (result.command case final command?) {
+        _mine.add(command.commandId);
+        if (command.status != ZaloSendStatus.sent) {
+          _hold(command.commandId, message.images);
+        }
+      }
       _messages[message.clientId] = result;
       notifyListeners();
     }
@@ -256,6 +291,7 @@ final class MemoryZaloOutbox extends ChangeNotifier implements ZaloOutbox {
           message.sessionId,
           clientId: message.clientId,
           text: message.text,
+          images: message.images,
         ),
       );
     } catch (error) {

@@ -107,6 +107,12 @@ final class Message {
     _ => null,
   };
 
+  /// Số ảnh lệnh Zalo đã gửi. Có thể có trước cả [attachments].
+  int get zaloImageCount => switch (attributes['zalo_images']) {
+    final int count when count > 0 => count,
+    _ => 0,
+  };
+
   bool get isFromPhone => attributes['source'] == 'phone';
 
   /// Ảnh hoặc tin thoại Zalo mà server không giữ nội dung.

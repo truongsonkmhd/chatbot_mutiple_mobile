@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -31,6 +32,13 @@ final class QaZalo {
 
   /// Chữ khách nhận được qua Zalo, theo thứ tự.
   final List<String> received = [];
+
+  /// Ảnh khách nhận được, theo từng tin có ảnh.
+  final List<List<Uint8List>> photos = [];
+
+  /// Vì sao từng tin có ảnh bị từ chối.
+  final List<String> refusedImages = [];
+  final Map<QaRow, List<QaRow>> _images = Map.identity();
   final List<QaRow> commands = [];
   final List<QaRow> drafts = [];
   final Map<QaRow, String> _sessions = Map.identity();
@@ -55,7 +63,13 @@ final class QaZalo {
 
   String get _now => server.clock.now().toUtc().toIso8601String();
 
-  QaRow _command(String session, String text, {QaRow? draft, QaAccount? by}) {
+  QaRow _command(
+    String session,
+    String text, {
+    QaRow? draft,
+    QaAccount? by,
+    List<QaRow> images = const [],
+  }) {
     final row = <String, Object?>{
       'command_id': 'lenh-${++_serial}',
       'draft_id': draft?['id'],
@@ -65,12 +79,13 @@ final class QaZalo {
       'created_at': _now,
       'sent_at': null,
       'text': text,
-      'image_count': 0,
+      'image_count': images.length,
       'chat_message_id': null,
       'by': by,
     };
     commands.add(row);
     _sessions[row] = session;
+    _images[row] = images;
     finish(row, outcome);
     return row;
   }
@@ -81,17 +96,65 @@ final class QaZalo {
     if (status != 'sent') return;
     final by = command['by'] as QaAccount?;
     received.add(command['text']! as String);
+    final images = _images[command]!;
+    if (images.isNotEmpty) {
+      photos.add([for (final image in images) _bytes(image)]);
+    }
     final saved = server.message(
       by == null ? 'bot' : 'agent',
       command['text']! as String,
       extra: {
-        'attributes': {'zalo_command_id': command['command_id']},
+        'attributes': {
+          'zalo_command_id': command['command_id'],
+          if (images.isNotEmpty) 'zalo_images': images.length,
+        },
+        if (images.isNotEmpty)
+          'attachments': [
+            for (final image in images)
+              {
+                'id': ++_serial,
+                'filename': image['filename'],
+                'file_url': '/api/v1/files/local/${image['filename']}?sig=x',
+                'content_type': image['content_type'],
+                'file_size': _bytes(image).length,
+                'caption': null,
+              },
+          ],
         'user_id': by?.id,
         'user_name': by?.name,
       },
     );
     (server.messages[_sessions[command]!] ??= []).add(saved);
     command.addAll({'sent_at': _now, 'chat_message_id': saved['id']});
+  }
+
+  static Uint8List _bytes(QaRow image) =>
+      base64.decode(image['content']! as String);
+
+  /// null khi mọi ảnh đúng hợp đồng.
+  static String? _badImages(List<QaRow> images) {
+    if (images.length > 5) return 'too many';
+    const magics = {
+      'image/jpeg': [0xff, 0xd8, 0xff],
+      'image/png': [0x89, 0x50, 0x4e, 0x47],
+    };
+    for (final image in images) {
+      if (image.keys.toSet().difference({
+        'content',
+        'filename',
+        'content_type',
+      }).isNotEmpty) {
+        return 'extra field';
+      }
+      final bytes = _bytes(image);
+      if (bytes.length > 2 * 1024 * 1024) return 'too large';
+      final magic = magics[image['content_type']];
+      if (magic == null) return 'bad type';
+      for (final (i, byte) in magic.indexed) {
+        if (bytes.elementAtOrNull(i) != byte) return 'bad magic';
+      }
+    }
+    return null;
   }
 
   static QaRow _public(QaRow row) => {...row}..remove('by');
@@ -154,14 +217,23 @@ final class QaZalo {
       case 'messages':
         final clientId = body['client_id']! as String;
         final text = (body['text']! as String).trim();
-        if (clientId.isEmpty || clientId.length > 64 || text.isEmpty) {
+        final images = [
+          for (final image in (body['images'] ?? const []) as List<Object?>)
+            image! as QaRow,
+        ];
+        if (clientId.isEmpty || clientId.length > 64) {
           return refuse(422, 'Bad message');
         }
         final known = _byClientId[(session, clientId)];
         if (known != null) return QaServer.json(200, _public(known));
+        if (text.isEmpty && images.isEmpty) return refuse(422, 'Write a reply');
+        if (_badImages(images) case final why?) {
+          refusedImages.add(why);
+          return refuse(422, why);
+        }
         if (holder != account.id) return refuse(403, 'Not yours');
         if (why != null) return refuse(409, why);
-        final command = _command(session, text, by: account);
+        final command = _command(session, text, by: account, images: images);
         _byClientId[(session, clientId)] = command;
         return QaServer.json(200, _public(command));
       case 'approve':

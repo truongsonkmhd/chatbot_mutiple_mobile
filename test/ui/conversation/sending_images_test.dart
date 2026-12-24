@@ -37,13 +37,17 @@ class _SlowLibrary extends Fake implements ImageLibrary {
   int calls = 0;
 
   @override
-  Future<PickedImages> pick({required int limit}) {
+  Future<PickedImages> pick({
+    required int limit,
+    ImageLimits fit = ImageLimits.standard,
+  }) {
     calls++;
     return result.future;
   }
 
   @override
-  Future<PickedImages> capture() => pick(limit: 1);
+  Future<PickedImages> capture({ImageLimits fit = ImageLimits.standard}) =>
+      pick(limit: 1);
 }
 
 void main() {

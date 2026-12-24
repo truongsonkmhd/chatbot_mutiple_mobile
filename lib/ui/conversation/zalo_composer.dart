@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../app/zalo_image_strings.dart';
+import '../../models/outgoing_attachment.dart';
+import 'attachment_strip.dart';
 
-/// Ô soạn Zalo cá nhân: chỉ chữ. Khi khoá vẫn gõ được, chỉ không gửi được.
+/// Ô soạn Zalo cá nhân: chữ và ảnh. Khi khoá vẫn soạn được, chỉ không gửi được.
 class ZaloComposer extends StatelessWidget {
   const ZaloComposer({
     super.key,
@@ -14,6 +17,10 @@ class ZaloComposer extends StatelessWidget {
     required this.lockReason,
     required this.maxHeight,
     required this.onSend,
+    required this.images,
+    required this.processing,
+    required this.onAdd,
+    required this.onRemove,
   });
 
   final TextEditingController controller;
@@ -25,6 +32,14 @@ class ZaloComposer extends StatelessWidget {
   final double maxHeight;
   final VoidCallback onSend;
 
+  /// Ảnh sẽ đi cùng tin; chữ là chú thích và có thể trống.
+  final List<OutgoingAttachment> images;
+
+  /// Khác null khi đang chờ ảnh từ máy: chưa gửi và chưa thêm tiếp được.
+  final String? processing;
+  final VoidCallback onAdd;
+  final ValueChanged<OutgoingAttachment> onRemove;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -32,17 +47,35 @@ class ZaloComposer extends StatelessWidget {
     final scaler = MediaQuery.textScalerOf(context);
     final smallLine = scaler.scale(12) * 1.5;
     final line = scaler.scale(16) * 1.45;
+    final addLocked =
+        processing ??
+        (images.length >= ImageLimits.zalo.maxCount
+            ? ZaloImageStrings.limitReached
+            : null);
+    // Hai câu cùng lúc thì chật: lý do khoá gửi quan trọng hơn. Nút thêm vẫn nói
+    // lý do của nó.
+    final note = lockReason ?? addLocked;
     return ValueListenableBuilder(
       valueListenable: controller,
       builder: (context, value, _) {
         final length = value.text.trim().runes.length;
         final tooLong = length > AppStrings.messageMaxLength;
-        final canSend = enabled && lockReason == null && length > 0 && !tooLong;
+        final canSend =
+            enabled &&
+            lockReason == null &&
+            processing == null &&
+            (length > 0 || images.isNotEmpty) &&
+            !tooLong;
         final showCounter = length >= AppStrings.messageCounterFrom;
-        // Lề quanh ô, lề trong ô, rồi tới dòng đếm và lý do khoá.
+        // Lề quanh ô, lề trong ô, rồi tới dòng đếm và câu báo.
         var room =
             maxHeight - 42 - (showCounter ? smallLine + AppSpacing.xs : 0);
-        if (lockReason != null) room -= smallLine * 2 + AppSpacing.xs;
+        if (note != null) room -= smallLine * 2 + AppSpacing.xs;
+        // Thiếu chiều cao thì ảnh nằm cùng hàng với ô chữ.
+        const stripHeight = AttachmentStrip.photoSize + AppSpacing.xs;
+        final stripAbove = images.isNotEmpty && room - stripHeight >= line;
+        if (stripAbove) room -= stripHeight;
+        final strip = AttachmentStrip(attachments: images, onRemove: onRemove);
         final lines = (room / line).floor().clamp(
           1,
           scaler.scale(10) >= 13 ? 3 : 5,
@@ -60,16 +93,21 @@ class ZaloComposer extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               spacing: AppSpacing.xs,
               children: [
-                if (lockReason case final reason?)
+                if (stripAbove) strip,
+                if (note != null)
                   Flexible(
                     child: SingleChildScrollView(
                       child: Semantics(
                         liveRegion: true,
                         child: Text(
-                          reason,
+                          note,
                           style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.warn,
-                            fontWeight: FontWeight.w600,
+                            color: lockReason == null
+                                ? theme.colorScheme.onSurfaceVariant
+                                : colors.warn,
+                            fontWeight: lockReason == null
+                                ? null
+                                : FontWeight.w600,
                           ),
                         ),
                       ),
@@ -79,6 +117,26 @@ class ZaloComposer extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   spacing: AppSpacing.sm,
                   children: [
+                    IconButton(
+                      // Khoá thì nhãn nói luôn lý do.
+                      tooltip: addLocked ?? AppStrings.addImage,
+                      style: IconButton.styleFrom(
+                        minimumSize: const Size.square(AppSizes.minTouch),
+                      ),
+                      onPressed: addLocked == null ? onAdd : null,
+                      icon: Icon(
+                        processing != null
+                            ? Icons.hourglass_top
+                            : Icons.add_photo_alternate_outlined,
+                      ),
+                    ),
+                    if (images.isNotEmpty && !stripAbove)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.sizeOf(context).width * .3,
+                        ),
+                        child: strip,
+                      ),
                     Expanded(
                       child: CallbackShortcuts(
                         bindings: {

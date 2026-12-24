@@ -1,5 +1,6 @@
 import '../core/failure.dart';
 import 'message.dart';
+import 'outgoing_attachment.dart';
 
 /// Trạng thái một lệnh gửi qua Zalo cá nhân.
 ///
@@ -132,6 +133,7 @@ final class ZaloOutgoing {
     required this.sessionId,
     required this.text,
     required this.createdAt,
+    this.images = const [],
     this.knownCommandIds = const {},
     this.status = ZaloOutgoingStatus.sending,
     this.failure,
@@ -142,7 +144,10 @@ final class ZaloOutgoing {
 
   final String clientId;
   final String sessionId;
+
+  /// Chú thích khi có [images]; lúc đó có thể trống.
   final String text;
+  final List<OutgoingAttachment> images;
   final DateTime createdAt;
 
   /// Lệnh đã thấy trước khi gửi: không thể là của tin này.
@@ -174,6 +179,7 @@ final class ZaloOutgoing {
     clientId: clientId,
     sessionId: sessionId,
     text: text,
+    images: images,
     createdAt: createdAt,
     knownCommandIds: knownCommandIds,
     status: status,
@@ -183,8 +189,8 @@ final class ZaloOutgoing {
     checked: checked,
   );
 
-  /// Các lệnh có thể là của tin này: của nhân viên, cùng chữ, chưa biết trước
-  /// khi gửi. [claimed] cho biết lệnh đã chắc là của tin khác.
+  /// Các lệnh có thể là của tin này: của nhân viên, cùng chữ và số ảnh, chưa
+  /// biết trước khi gửi. [claimed] cho biết lệnh đã chắc là của tin khác.
   Set<String> candidates({
     required Iterable<ZaloSend> sends,
     required Iterable<Message> messages,
@@ -195,7 +201,7 @@ final class ZaloOutgoing {
     return {
       for (final send in sends)
         if (!send.fromAi &&
-            send.imageCount == 0 &&
+            send.imageCount == images.length &&
             free(send.commandId) &&
             _normalized(send.text) == wanted)
           send.commandId,
@@ -203,10 +209,16 @@ final class ZaloOutgoing {
         if (message.zaloCommandId case final id?
             when message.messageType == MessageType.agent &&
                 free(id) &&
+                message.zaloImageCount == images.length &&
                 _normalized(message.message ?? '') == wanted)
           id,
     };
   }
+
+  /// Hai tin mà nhìn lệnh trên server thì không phân biệt được.
+  bool looksLike(ZaloOutgoing other) =>
+      images.length == other.images.length &&
+      _normalized(text) == _normalized(other.text);
 
   static String _normalized(String text) =>
       text.replaceAll('\r\n', '\n').trim();
