@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../models/user.dart';
+import '../ui/analytics/analytics_screen.dart';
 import '../ui/people/people_screen.dart';
 import '../ui/profile/profile_screen.dart';
 import '../ui/profile/user_avatar.dart';
+import 'analytics_strings.dart';
 import 'dependencies.dart';
 import 'people_strings.dart';
 import 'profile_strings.dart';
@@ -61,5 +63,13 @@ List<AppSection> appSections(AppDependencies dependencies) => [
         clock: dependencies.clock,
         onOpenConversation: onOpenConversation,
       ),
+    ),
+  if (dependencies.analytics case final analytics?)
+    AppSection(
+      icon: Icons.insights_outlined,
+      title: AnalyticsStrings.title,
+      visible: (user) => user.canViewAnalytics,
+      builder: (_, _) =>
+          AnalyticsScreen(analytics: analytics, clock: dependencies.clock),
     ),
 ];

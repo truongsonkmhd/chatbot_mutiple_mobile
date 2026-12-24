@@ -59,6 +59,8 @@ final class AppUser {
   /// Server hiện dùng chung một nhóm quyền cho xem và sửa.
   bool get canEditPeople => canViewPeople;
 
+  bool get canViewAnalytics => _any(const ['view_analytics']);
+
   /// Không có thì chỉ xem được hội thoại của mình hoặc chưa ai giữ.
   bool get canViewAllChats => _any(const ['view_all_chats']);
 }

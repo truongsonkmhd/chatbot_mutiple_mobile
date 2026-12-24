@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:chatbot_mutiple_mobile/app/app.dart';
 import 'package:chatbot_mutiple_mobile/app/config.dart';
 import 'package:chatbot_mutiple_mobile/app/dependencies.dart';
+import 'package:chatbot_mutiple_mobile/data/api_analytics_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_client.dart';
 import 'package:chatbot_mutiple_mobile/data/api_conversation_repository.dart';
@@ -154,6 +155,7 @@ final class QaServer {
           zalo?.call(request) ??
           people?.call(request) ??
           profile?.call(request) ??
+          analytics?.call(request) ??
           _conversation(request, path),
   };
 
@@ -168,6 +170,9 @@ final class QaServer {
 
   /// Phần trang cá nhân, xem `QaProfile`.
   http.Response? Function(http.Request request)? profile;
+
+  /// Phần báo cáo, xem `QaAnalytics`.
+  http.Response? Function(http.Request request)? analytics;
 
   /// Nhận thân của lệnh đăng xuất thành công.
   void Function(QaAccount account, String body)? onLogout;
@@ -680,6 +685,7 @@ final class QaApp {
       pushDevice: pushDevice,
       pushRepository: ApiPushRepository(api, auth),
       pushStore: const SecurePushStore(),
+      analytics: ApiAnalyticsRepository(api),
       zalo: ZaloChannel(
         repository: zalo,
         outbox: MemoryZaloOutbox(repository: zalo, auth: auth, clock: clock),

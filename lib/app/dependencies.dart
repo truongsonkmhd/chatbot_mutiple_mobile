@@ -1,4 +1,5 @@
 import '../core/clock.dart';
+import '../repositories/analytics_repository.dart';
 import '../repositories/auth_repository.dart';
 import '../repositories/conversation_repository.dart';
 import '../repositories/image_library.dart';
@@ -30,6 +31,7 @@ final class AppDependencies {
     PushDevice? pushDevice,
     PushRepository? pushRepository,
     PushStore? pushStore,
+    this.analytics,
   }) : push = pushDevice == null
            ? null
            : PushController(
@@ -62,6 +64,9 @@ final class AppDependencies {
 
   /// null thì app không có phần thông báo.
   final PushController? push;
+
+  /// null thì app không có phần báo cáo.
+  final AnalyticsRepository? analytics;
 
   /// Số tin sẽ mất nếu đăng xuất lúc này.
   int get unsentCount => outbox.unsentCount + (zalo?.outbox.unsentCount ?? 0);

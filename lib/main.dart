@@ -5,6 +5,7 @@ import 'app/app.dart';
 import 'app/config.dart';
 import 'app/dependencies.dart';
 import 'core/clock.dart';
+import 'data/api_analytics_repository.dart';
 import 'data/api_auth_repository.dart';
 import 'data/api_client.dart';
 import 'data/api_conversation_repository.dart';
@@ -63,5 +64,6 @@ AppDependencies _createDependencies(AppConfig config) {
     pushDevice: DevicePush(),
     pushRepository: ApiPushRepository(api, auth),
     pushStore: const SecurePushStore(),
+    analytics: ApiAnalyticsRepository(api),
   );
 }
