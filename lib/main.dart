@@ -12,6 +12,7 @@ import 'data/api_inbox_repository.dart';
 import 'data/api_people_repository.dart';
 import 'data/api_profile_repository.dart';
 import 'data/api_push_repository.dart';
+import 'data/api_ticket_repository.dart';
 import 'data/api_zalo_repository.dart';
 import 'data/device_image_library.dart';
 import 'data/device_push.dart';
@@ -60,6 +61,7 @@ AppDependencies _createDependencies(AppConfig config) {
     ),
     people: ApiPeopleRepository(api),
     profile: ApiProfileRepository(api, auth),
+    tickets: ApiTicketRepository(api),
     pushDevice: DevicePush(),
     pushRepository: ApiPushRepository(api, auth),
     pushStore: const SecurePushStore(),

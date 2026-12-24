@@ -16,6 +16,7 @@ import 'package:chatbot_mutiple_mobile/data/api_inbox_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_people_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_profile_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_push_repository.dart';
+import 'package:chatbot_mutiple_mobile/data/api_ticket_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_zalo_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_outbox.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_zalo_outbox.dart';
@@ -154,6 +155,7 @@ final class QaServer {
           zalo?.call(request) ??
           people?.call(request) ??
           profile?.call(request) ??
+          tickets?.call(request) ??
           _conversation(request, path),
   };
 
@@ -168,6 +170,9 @@ final class QaServer {
 
   /// Phần trang cá nhân, xem `QaProfile`.
   http.Response? Function(http.Request request)? profile;
+
+  /// Phần phiếu hỗ trợ; null thì server không có phần đó.
+  http.Response? Function(http.Request request)? tickets;
 
   /// Nhận thân của lệnh đăng xuất thành công.
   void Function(QaAccount account, String body)? onLogout;
@@ -677,6 +682,7 @@ final class QaApp {
       clock: clock,
       people: ApiPeopleRepository(api),
       profile: ApiProfileRepository(api, auth),
+      tickets: ApiTicketRepository(api),
       pushDevice: pushDevice,
       pushRepository: ApiPushRepository(api, auth),
       pushStore: const SecurePushStore(),

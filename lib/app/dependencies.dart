@@ -9,6 +9,7 @@ import '../repositories/profile_repository.dart';
 import '../repositories/push_device.dart';
 import '../repositories/push_repository.dart';
 import '../repositories/push_store.dart';
+import '../repositories/ticket_repository.dart';
 import '../repositories/zalo_repository.dart';
 import 'presence_controller.dart';
 import 'push_controller.dart';
@@ -26,6 +27,7 @@ final class AppDependencies {
     this.zalo,
     this.people,
     this.profile,
+    this.tickets,
     this.clock = const SystemClock(),
     PushDevice? pushDevice,
     PushRepository? pushRepository,
@@ -55,6 +57,9 @@ final class AppDependencies {
 
   /// null thì app không có phần khách hàng.
   final PeopleRepository? people;
+
+  /// null thì app không có phần phiếu hỗ trợ.
+  final TicketRepository? tickets;
 
   /// null thì app không có trang cá nhân và không báo đang trực.
   final ProfileRepository? profile;

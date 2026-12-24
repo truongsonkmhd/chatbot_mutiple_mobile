@@ -112,6 +112,26 @@ class SectionHeading extends StatelessWidget {
   );
 }
 
+/// Một hàng lựa chọn, cuộn ngang khi không đủ chỗ.
+class ChipRow extends StatelessWidget {
+  const ChipRow({super.key, required this.label, required this.children});
+
+  final String label;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    explicitChildNodes: true,
+    label: label,
+    child: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      child: Row(spacing: AppSpacing.sm, children: children),
+    ),
+  );
+}
+
 /// Lỗi trong biểu mẫu, đọc lên ngay khi hiện.
 class FormError extends StatelessWidget {
   const FormError(this.text, {super.key});

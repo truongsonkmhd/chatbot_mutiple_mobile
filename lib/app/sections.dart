@@ -4,9 +4,11 @@ import '../models/user.dart';
 import '../ui/people/people_screen.dart';
 import '../ui/profile/profile_screen.dart';
 import '../ui/profile/user_avatar.dart';
+import '../ui/tickets/tickets_screen.dart';
 import 'dependencies.dart';
 import 'people_strings.dart';
 import 'profile_strings.dart';
+import 'ticket_strings.dart';
 
 /// Một phần của app ngoài hộp thư, mở từ bảng tài khoản.
 final class AppSection {
@@ -58,6 +60,19 @@ List<AppSection> appSections(AppDependencies dependencies) => [
       builder: (_, onOpenConversation) => PeopleScreen(
         auth: dependencies.auth,
         people: people,
+        clock: dependencies.clock,
+        onOpenConversation: onOpenConversation,
+      ),
+    ),
+  if (dependencies.tickets case final tickets?)
+    AppSection(
+      icon: Icons.confirmation_number_outlined,
+      title: TicketStrings.title,
+      visible: (user) => user.canViewTickets,
+      builder: (_, onOpenConversation) => TicketsScreen(
+        auth: dependencies.auth,
+        tickets: tickets,
+        loadTeammates: dependencies.conversations.teammates,
         clock: dependencies.clock,
         onOpenConversation: onOpenConversation,
       ),

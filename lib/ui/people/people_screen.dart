@@ -185,7 +185,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _Chips(
+        ChipRow(
           label: PeopleStrings.filterGroup,
           children: [
             for (final group in PeopleGroup.values)
@@ -201,7 +201,7 @@ class _PeopleScreenState extends State<PeopleScreen> {
               ),
           ],
         ),
-        _Chips(
+        ChipRow(
           label: PeopleStrings.filterStage,
           children: [
             for (final stage in const [
@@ -319,25 +319,5 @@ class _PeopleScreenState extends State<PeopleScreen> {
             ],
           )
         : const Text(AppStrings.loadingMore, textAlign: TextAlign.center),
-  );
-}
-
-/// Một hàng lựa chọn, cuộn ngang khi không đủ chỗ.
-class _Chips extends StatelessWidget {
-  const _Chips({required this.label, required this.children});
-
-  final String label;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    explicitChildNodes: true,
-    label: label,
-    child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-      child: Row(spacing: AppSpacing.sm, children: children),
-    ),
   );
 }
