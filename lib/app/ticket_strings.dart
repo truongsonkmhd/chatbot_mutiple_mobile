@@ -6,6 +6,9 @@ import 'strings.dart';
 abstract final class TicketStrings {
   static const title = 'Phiếu hỗ trợ';
 
+  /// Trên thanh dưới, chỗ hẹp.
+  static const tab = 'Phiếu';
+
   // Danh sách
   static const searchHint = 'Tìm tiêu đề, mô tả hoặc số phiếu';
   static const searchLabel = 'Tìm phiếu';

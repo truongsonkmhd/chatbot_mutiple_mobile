@@ -173,7 +173,6 @@ void main() {
         AppStrings.aiMessageLabel('Mây'),
         AppStrings.aiMessageLabel('Bot'),
         'Áo · 100k',
-        AppStrings.you,
         'Nhân Viên B',
         AppStrings.yourTeam,
         'Đã chuyển',
@@ -189,6 +188,12 @@ void main() {
         expect(find.text(text), findsOneWidget, reason: text);
       }
       expect(find.textContaining(AppStrings.statusRead), findsOneWidget);
+      // Tin của mình không cần nhãn trên màn, trình đọc màn hình vẫn đọc.
+      expect(find.text(AppStrings.you), findsNothing);
+      expect(
+        find.bySemanticsLabel(RegExp('^${AppStrings.you}\\b')),
+        findsWidgets,
+      );
       expect(tester.takeException(), isNull);
     });
 

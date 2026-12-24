@@ -73,7 +73,6 @@ void main() {
       ..rows = summaries(2);
     await pumpInbox(tester);
 
-    expect(find.text('Chờ nhân viên (1)'), findsOneWidget);
     expect(find.text('Chờ (1)'), findsOneWidget);
     expect(find.text('Của bạn (2)'), findsOneWidget);
     expect(find.text('Tất cả (5)'), findsOneWidget);
@@ -529,7 +528,7 @@ void main() {
               snoozedUntil: testNow.add(const Duration(days: 2)),
               importedAt: testNow,
             ),
-            ...summaries(5),
+            ...summaries(8),
           ];
         await pumpInbox(tester, theme: theme);
         expect(tester.takeException(), isNull);

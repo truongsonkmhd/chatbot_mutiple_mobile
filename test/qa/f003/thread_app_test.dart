@@ -543,7 +543,6 @@ void main() {
       'hệ thống nói',
       'chữ lạ',
       'thiếu id',
-      'Bạn',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }

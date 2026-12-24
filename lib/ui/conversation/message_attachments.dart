@@ -71,7 +71,7 @@ class MemoryPhoto extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
     borderRadius: BorderRadius.circular(
       size.width < AttachmentImage.size.width
-          ? AppRadius.bubbleTail
+          ? AppRadius.thumb
           : AppRadius.bubble,
     ),
     child: SizedBox.fromSize(
@@ -200,9 +200,10 @@ class _ImageViewerState extends State<ImageViewer> {
 
 /// Tệp khác ảnh: chỉ hiện tên, không mở được.
 class AttachmentFile extends StatelessWidget {
-  const AttachmentFile(this.label, {super.key});
+  const AttachmentFile(this.label, {super.key, this.color});
 
   final String label;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => Row(
@@ -210,8 +211,10 @@ class AttachmentFile extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     spacing: AppSpacing.sm,
     children: [
-      const Icon(Icons.insert_drive_file_outlined, size: 20),
-      Flexible(child: Text(label)),
+      Icon(Icons.insert_drive_file_outlined, size: 20, color: color),
+      Flexible(
+        child: Text(label, style: TextStyle(color: color)),
+      ),
     ],
   );
 }

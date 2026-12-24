@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../models/conversation.dart';
+import '../common/status_pill.dart';
+import 'channel_avatar.dart';
 
 /// Một dòng trong hộp thư.
 class ConversationTile extends StatelessWidget {
@@ -14,6 +16,9 @@ class ConversationTile extends StatelessWidget {
     required this.onTap,
     this.selected = false,
   });
+
+  /// Mép trái của phần chữ.
+  static const textInset = AppSpacing.lg + 54 + AppSpacing.md;
 
   final ConversationSummary conversation;
   final String myUserId;
@@ -28,7 +33,6 @@ class ConversationTile extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final small = theme.textTheme.bodySmall?.copyWith(color: muted);
-    final nameStyle = theme.textTheme.titleMedium;
     final largeText = MediaQuery.textScalerOf(context).scale(10) >= 13;
 
     final c = conversation;
@@ -40,7 +44,12 @@ class ConversationTile extends StatelessWidget {
         .where((text) => text.isNotEmpty)
         .join(' · ');
     final chips = _chips(context);
+    final waiting = c.handlerFor(myUserId, now) == ConversationHandler.waiting;
     final channel = AppStrings.channelLabel(c.channel);
+    // Chỉ khách đang chờ mới đậm, như tin chưa đọc.
+    final nameStyle = theme.textTheme.titleMedium?.copyWith(
+      fontWeight: waiting ? FontWeight.w700 : FontWeight.w500,
+    );
 
     final tile = Semantics(
       button: true,
@@ -67,7 +76,12 @@ class ConversationTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: AppSpacing.md,
               children: [
-                _Avatar(name: name, seed: c.sessionId, channel: c.channel),
+                ChannelAvatar(
+                  name: name,
+                  seed: c.sessionId,
+                  channel: c.channel,
+                  radius: 26,
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -116,13 +130,14 @@ class ConversationTile extends StatelessWidget {
                         Text(
                           preview,
                           style: theme.textTheme.bodyMedium?.copyWith(
-                            color: muted,
+                            color: waiting ? null : muted,
+                            fontWeight: waiting ? FontWeight.w600 : null,
                           ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
                       Wrap(
-                        spacing: AppSpacing.xs,
+                        spacing: AppSpacing.sm,
                         runSpacing: AppSpacing.xs,
                         children: chips,
                       ),
@@ -136,168 +151,65 @@ class ConversationTile extends StatelessWidget {
       ),
     );
     return selected
-        ? Material(color: AppColors.of(context).aiBubble, child: tile)
+        ? Material(color: AppColors.of(context).selectedFill, child: tile)
         : tile;
   }
 
-  List<_Chip> _chips(BuildContext context) {
+  List<StatusPill> _chips(BuildContext context) {
     final colors = AppColors.of(context);
     final c = conversation;
     return [
       _statusChip(colors),
       if (c.sentimentLabel == 'negative')
-        const _Chip(
+        const StatusPill(
           AppStrings.chipNegative,
           icon: Icons.sentiment_dissatisfied_outlined,
         ),
       if (c.snoozedUntil case final until? when until.isAfter(now))
-        _Chip(AppStrings.chipSnoozed(until, now)),
-      if (c.importedAt != null) const _Chip(AppStrings.chipImported),
+        StatusPill(AppStrings.chipSnoozed(until, now)),
+      if (c.importedAt != null) const StatusPill(AppStrings.chipImported),
     ];
   }
 
-  _Chip _statusChip(AppColors colors) {
+  StatusPill _statusChip(AppColors colors) {
     final c = conversation;
     switch (c.handlerFor(myUserId, now)) {
       case ConversationHandler.closed:
-        return const _Chip(AppStrings.chipClosed);
+        return const StatusPill(AppStrings.chipClosed, plain: true);
       case ConversationHandler.me:
-        return _Chip(AppStrings.you, dot: colors.coral);
+        return StatusPill(AppStrings.you, dot: colors.accentSolid, plain: true);
       case ConversationHandler.colleague:
         final name = c.userName?.trim() ?? '';
-        return _Chip(
+        return StatusPill(
           name.isEmpty ? AppStrings.chipSomeoneElse : name,
-          dot: colors.coral,
+          dot: colors.accentSolid,
+          plain: true,
         );
       case ConversationHandler.aiPaused:
-        return const _Chip(AppStrings.chipPaused);
+        return const StatusPill(AppStrings.chipPaused, plain: true);
       case ConversationHandler.waiting:
         final since = c.handedOverAt ?? c.updatedAt;
         final late =
             AppStrings.minutesSince(since, now) >=
             AppStrings.waitingLateMinutes;
-        return _Chip(
+        return StatusPill(
           AppStrings.chipWaiting(since, now),
           background: late
               ? colors.waitingLateBackground
               : colors.waitingBackground,
-          border: colors.waitingBorder,
+          color: colors.warn,
+          icon: Icons.schedule,
         );
       case ConversationHandler.ai:
         final agent = c.agent.label.trim();
-        return _Chip(
+        return StatusPill(
           AppStrings.chipAi(agent.isEmpty ? AppStrings.aiAgent : agent),
-          background: colors.aiBubble,
-          border: colors.aiBubbleBorder,
+          icon: Icons.auto_awesome,
+          color: colors.aiInk,
+          plain: true,
         );
       case ConversationHandler.unknown:
-        return const _Chip(AppStrings.chipUnknown);
+        return const StatusPill(AppStrings.chipUnknown, plain: true);
     }
   }
-}
-
-class _Chip extends StatelessWidget {
-  const _Chip(this.label, {this.icon, this.dot, this.background, this.border});
-
-  final String label;
-  final IconData? icon;
-  final Color? dot;
-  final Color? background;
-  final Color? border;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: background ?? AppColors.of(context).customerBubble,
-        border: Border.all(color: border ?? theme.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(AppSpacing.sm),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.sm,
-          vertical: 2,
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: AppSpacing.xs,
-          children: [
-            if (dot case final dot?)
-              DecoratedBox(
-                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                child: const SizedBox.square(dimension: 6),
-              ),
-            if (icon case final icon?) Icon(icon, size: 14),
-            Flexible(child: Text(label, style: theme.textTheme.labelMedium)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _Avatar extends StatelessWidget {
-  const _Avatar({
-    required this.name,
-    required this.seed,
-    required this.channel,
-  });
-
-  final String name;
-  final String seed;
-  final String channel;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return SizedBox(
-      width: 44,
-      height: 44,
-      child: Stack(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: AppColors.of(context).avatarFor(seed),
-            foregroundColor: theme.colorScheme.onSurface,
-            child: Text(
-              name.characters.first.toUpperCase(),
-              style: theme.textTheme.titleMedium,
-              // Chỉ để trang trí; tên đầy đủ nằm bên cạnh và phóng to được.
-              textScaler: TextScaler.noScaling,
-            ),
-          ),
-          Positioned(
-            right: 0,
-            bottom: 0,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: AppColors.channel(channel),
-                shape: BoxShape.circle,
-              ),
-              child: SizedBox.square(
-                dimension: 18,
-                child: Icon(_channelIcon, size: 11, color: Colors.white),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  IconData get _channelIcon => switch (channel) {
-    'whatsapp' => Icons.chat,
-    'messenger' => Icons.messenger,
-    'instagram' => Icons.camera_alt,
-    'telegram' => Icons.telegram,
-    'slack' => Icons.tag,
-    'email' => Icons.email,
-    'sms' => Icons.sms,
-    'line' => Icons.chat_bubble,
-    'shopify' => Icons.shopify,
-    'api' => Icons.api,
-    'zalo_personal' => Icons.forum,
-    _ => Icons.language,
-  };
 }

@@ -4,6 +4,7 @@ import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../app/ticket_strings.dart';
 import '../../models/ticket.dart';
+import '../common/status_pill.dart';
 import 'tickets_view_model.dart';
 
 /// Câu báo khi không xem được phần phiếu.
@@ -47,7 +48,7 @@ class TicketBadges extends StatelessWidget {
     final colors = AppColors.of(context);
     final scheme = Theme.of(context).colorScheme;
     return Wrap(
-      spacing: AppSpacing.md,
+      spacing: AppSpacing.sm,
       runSpacing: AppSpacing.xs,
       children: [
         _Badge(
@@ -84,15 +85,11 @@ class _Badge extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    spacing: AppSpacing.xs,
-    children: [
-      Icon(icon, size: 16, color: color),
-      Flexible(
-        child: Text(text, style: Theme.of(context).textTheme.bodyMedium),
-      ),
-    ],
+  Widget build(BuildContext context) => StatusPill(
+    text,
+    icon: icon,
+    color: color,
+    background: color.withValues(alpha: .10),
   );
 }
 

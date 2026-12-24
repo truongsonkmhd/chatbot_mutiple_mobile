@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/people_strings.dart';
 import '../../app/strings.dart';
@@ -10,6 +9,7 @@ import '../../core/clock.dart';
 import '../../models/person.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/people_repository.dart';
+import '../common/search_box.dart';
 import '../common/section_views.dart';
 import '../common/stale_strip.dart';
 import 'people_view_model.dart';
@@ -94,29 +94,29 @@ class _PeopleScreenState extends State<PeopleScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text(PeopleStrings.title)),
-    body: SafeArea(
-      child: ContentWidth(
-        child: ListenableBuilder(
-          listenable: Listenable.merge([_viewModel, _search]),
-          builder: (context, _) => _viewModel.problem == PeopleProblem.denied
-              ? MessageView(
-                  PeopleStrings.denied,
-                  action: AppStrings.retry,
-                  onAction: _viewModel.retry,
-                )
-              : Column(
-                  children: [
-                    _searchField(),
-                    Expanded(
-                      child: StaleStrip(text: _staleText, child: _list()),
-                    ),
-                  ],
-                ),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _viewModel,
+    builder: (context, _) {
+      final denied = _viewModel.problem == PeopleProblem.denied;
+      return Scaffold(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        appBar: AppBar(
+          titleSpacing: denied ? null : 0,
+          title: denied ? const Text(PeopleStrings.title) : _searchField(),
         ),
-      ),
-    ),
+        body: SafeArea(
+          child: ContentWidth(
+            child: denied
+                ? MessageView(
+                    PeopleStrings.denied,
+                    action: AppStrings.retry,
+                    onAction: _viewModel.retry,
+                  )
+                : StaleStrip(text: _staleText, child: _list()),
+          ),
+        ),
+      );
+    },
   );
 
   /// Dải báo khi còn dữ liệu cũ mà lượt tải gần nhất lỗi.
@@ -131,32 +131,13 @@ class _PeopleScreenState extends State<PeopleScreen> {
         : PeopleStrings.loadFailed;
   }
 
-  Widget _searchField() => Padding(
-    padding: const EdgeInsets.all(AppSpacing.sm),
-    child: Semantics(
-      label: PeopleStrings.searchLabel,
-      child: TextField(
-        controller: _search,
-        textInputAction: TextInputAction.search,
-        autocorrect: false,
-        inputFormatters: [
-          LengthLimitingTextInputFormatter(PeopleViewModel.maxSearchLength),
-        ],
-        onChanged: _viewModel.searchChanged,
-        decoration: InputDecoration(
-          hintText: PeopleStrings.searchHint,
-          isDense: true,
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _search.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: AppStrings.clearSearch,
-                  onPressed: _clearSearch,
-                  icon: const Icon(Icons.close),
-                ),
-        ),
-      ),
-    ),
+  Widget _searchField() => SearchBox(
+    controller: _search,
+    label: PeopleStrings.searchLabel,
+    hint: PeopleStrings.searchHint,
+    maxLength: PeopleViewModel.maxSearchLength,
+    onChanged: _viewModel.searchChanged,
+    onClear: _clearSearch,
   );
 
   Widget _list() => RefreshIndicator(

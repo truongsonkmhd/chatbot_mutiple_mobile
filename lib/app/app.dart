@@ -9,6 +9,7 @@ import '../ui/conversation/conversation_screen.dart';
 import '../ui/inbox/inbox_screen.dart';
 import '../ui/login/login_screen.dart';
 import 'dependencies.dart';
+import 'home_tabs.dart';
 import 'push_navigation.dart';
 import 'sections.dart';
 import 'strings.dart';
@@ -39,16 +40,24 @@ Widget _inbox(
   BuildContext context,
   AppDependencies dependencies,
   Future<void> Function(String sessionId) onOpen,
-) => InboxScreen(
-  auth: dependencies.auth,
-  inbox: dependencies.inbox,
-  clock: dependencies.clock,
-  onOpen: onOpen,
-  unsentCount: () => dependencies.unsentCount,
-  push: dependencies.push,
-  sections: appSections(dependencies),
-  handled: dependencies.handled,
-);
+) {
+  final sections = appSections(dependencies);
+  return HomeTabs(
+    auth: dependencies.auth,
+    sections: sections,
+    onOpenConversation: onOpen,
+    inbox: InboxScreen(
+      auth: dependencies.auth,
+      inbox: dependencies.inbox,
+      clock: dependencies.clock,
+      onOpen: onOpen,
+      unsentCount: () => dependencies.unsentCount,
+      push: dependencies.push,
+      sections: sections,
+      handled: dependencies.handled,
+    ),
+  );
+}
 
 Widget _conversation(
   BuildContext context,
@@ -220,7 +229,7 @@ class _InboxHostState extends State<_InboxHost> with WidgetsBindingObserver {
     final view = View.of(context);
     if (view == _view) return;
     _view = view;
-    _wide = _isWide(view);
+    _wide = isTwoPane(view);
   }
 
   @override
@@ -230,15 +239,12 @@ class _InboxHostState extends State<_InboxHost> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  static bool _isWide(FlutterView view) =>
-      view.physicalSize.width / view.devicePixelRatio >= AppSizes.twoPaneWidth;
-
   /// Xoay, gập máy hay chia đôi màn hình. Đổi kiểu route phải làm ở đây, trước
   /// khi khung hình mới được dựng.
   @override
   void didChangeMetrics() {
     final view = _view;
-    if (view == null || _isWide(view) == _wide) return;
+    if (view == null || isTwoPane(view) == _wide) return;
     setState(() => _wide = !_wide);
     final open = _current;
     if (open != null && !open.overSection) {

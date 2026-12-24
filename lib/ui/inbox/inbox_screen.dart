@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/app.dart' show confirmSignOut;
 import '../../app/push_controller.dart';
@@ -15,6 +14,7 @@ import '../../models/conversation.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/inbox_repository.dart';
+import '../common/search_box.dart';
 import '../common/stale_strip.dart';
 import '../push/push_prompt_strip.dart';
 import '../push/push_settings_screen.dart';
@@ -172,7 +172,7 @@ class _InboxScreenState extends State<InboxScreen> {
         hasPush: push != null,
         sections: [
           for (final section in widget.sections)
-            if (section.visible(user)) section,
+            if (section.tab == null && section.visible(user)) section,
         ],
       ),
     );
@@ -200,6 +200,17 @@ class _InboxScreenState extends State<InboxScreen> {
     unsentCount: widget.unsentCount?.call() ?? 0,
   );
 
+  Widget _accountIcon() {
+    final user = _user;
+    final avatar = widget.sections.firstOrNull?.leading;
+    return user == null || avatar == null
+        ? const Icon(Icons.account_circle_outlined)
+        : avatar(user);
+  }
+
+  /// Chiều cao tối thiểu để còn hiện hàng lọc nhanh.
+  static const double _quickBarNeeds = 120;
+
   AppUser? get _user => switch (widget.auth.state) {
     SignedIn(:final user) => user,
     _ => null,
@@ -215,8 +226,10 @@ class _InboxScreenState extends State<InboxScreen> {
         if (!didPop) _clearSearch();
       },
       child: Scaffold(
+        backgroundColor: Theme.of(context).colorScheme.surface,
         appBar: AppBar(
-          title: Text(_title),
+          titleSpacing: 0,
+          title: _searchField(),
           actions: [
             PopupMenuButton<InboxSort>(
               tooltip: AppStrings.sort,
@@ -235,7 +248,7 @@ class _InboxScreenState extends State<InboxScreen> {
             IconButton(
               tooltip: AppStrings.account,
               onPressed: () => unawaited(_showAccount()),
-              icon: const Icon(Icons.account_circle_outlined),
+              icon: _accountIcon(),
             ),
           ],
         ),
@@ -246,25 +259,31 @@ class _InboxScreenState extends State<InboxScreen> {
               constraints: const BoxConstraints(
                 maxWidth: AppSizes.maxContentWidth,
               ),
-              child: Column(
-                children: [
-                  _searchField(),
-                  Expanded(
-                    child: PushPromptStrip(
-                      push: widget.push,
-                      child: StaleStrip(text: _staleText, child: _body()),
+              child: LayoutBuilder(
+                builder: (context, box) => Column(
+                  children: [
+                    // Bàn phím che gần hết màn nằm ngang: nhường chỗ cho danh sách.
+                    if (box.maxHeight >= _quickBarNeeds)
+                      _QuickBar(
+                        view: _viewModel.channel == null
+                            ? _viewModel.view
+                            : null,
+                        counts: _viewModel.counts,
+                        onSelect: _viewModel.select,
+                        onMore: () => unawaited(_showViews()),
+                        title: _title,
+                      ),
+                    Expanded(
+                      child: PushPromptStrip(
+                        push: widget.push,
+                        child: StaleStrip(text: _staleText, child: _body()),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        bottomNavigationBar: _QuickBar(
-          view: _viewModel.channel == null ? _viewModel.view : null,
-          counts: _viewModel.counts,
-          onSelect: _viewModel.select,
-          onMore: () => unawaited(_showViews()),
         ),
       ),
     ),
@@ -290,32 +309,13 @@ class _InboxScreenState extends State<InboxScreen> {
     };
   }
 
-  Widget _searchField() => Padding(
-    padding: const EdgeInsets.all(AppSpacing.sm),
-    child: Semantics(
-      label: AppStrings.searchLabel,
-      child: TextField(
-        controller: _search,
-        textInputAction: TextInputAction.search,
-        autocorrect: false,
-        inputFormatters: [
-          LengthLimitingTextInputFormatter(InboxViewModel.maxSearchLength),
-        ],
-        onChanged: _viewModel.searchChanged,
-        decoration: InputDecoration(
-          hintText: AppStrings.searchHint,
-          isDense: true,
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _search.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: AppStrings.clearSearch,
-                  onPressed: _clearSearch,
-                  icon: const Icon(Icons.close),
-                ),
-        ),
-      ),
-    ),
+  Widget _searchField() => SearchBox(
+    controller: _search,
+    label: AppStrings.searchLabel,
+    hint: AppStrings.searchHint,
+    maxLength: InboxViewModel.maxSearchLength,
+    onChanged: _viewModel.searchChanged,
+    onClear: _clearSearch,
   );
 
   Widget _body() {
@@ -375,7 +375,8 @@ class _InboxScreenState extends State<InboxScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               itemCount: rows.length + (hasFooter ? 1 : 0),
-              separatorBuilder: (_, _) => const Divider(),
+              separatorBuilder: (_, _) =>
+                  const Divider(indent: ConversationTile.textInset),
               itemBuilder: (context, index) {
                 if (index == rows.length) return _footer();
                 final row = rows[index];
@@ -466,6 +467,7 @@ class _QuickBar extends StatelessWidget {
     required this.counts,
     required this.onSelect,
     required this.onMore,
+    required this.title,
   });
 
   /// null khi đang xem theo kênh.
@@ -474,46 +476,49 @@ class _QuickBar extends StatelessWidget {
   final ValueChanged<InboxView> onSelect;
   final VoidCallback onMore;
 
+  /// Mục đang xem, hiện ra khi nó không có nút riêng.
+  final String title;
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
+    final other = !const [
+      InboxView.waiting,
+      InboxView.mine,
+      InboxView.open,
+    ].contains(view);
+    return Container(
+      width: double.infinity,
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        border: Border(top: BorderSide(color: scheme.outlineVariant)),
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: SafeArea(
-          top: false,
-          child: Semantics(
-            container: true,
-            explicitChildNodes: true,
-            label: AppStrings.quickViews,
-            child: Center(
-              heightFactor: 1,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: AppSpacing.xs,
+      child: Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: AppStrings.quickViews,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.sm,
+            0,
+            AppSpacing.sm,
+            0,
+          ),
+          child: Row(
+            children: [
+              _item(context, InboxView.waiting, AppStrings.quickWaiting),
+              _item(context, InboxView.mine, AppStrings.quickMine),
+              _item(context, InboxView.open, AppStrings.quickAll),
+              TextButton.icon(
+                style: _style(
+                  other ? scheme.onSurface : scheme.onSurfaceVariant,
+                  line: other ? scheme.primary : null,
                 ),
-                child: Row(
-                  spacing: AppSpacing.xs,
-                  children: [
-                    _item(context, InboxView.waiting, AppStrings.quickWaiting),
-                    _item(context, InboxView.mine, AppStrings.quickMine),
-                    _item(context, InboxView.open, AppStrings.quickAll),
-                    TextButton.icon(
-                      style: _style(scheme.onSurface),
-                      onPressed: onMore,
-                      icon: const Icon(Icons.tune, size: 18),
-                      label: const Text(AppStrings.views),
-                    ),
-                  ],
-                ),
+                onPressed: onMore,
+                icon: const Icon(Icons.tune, size: 18),
+                label: Text(other ? title : AppStrings.views),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -530,16 +535,12 @@ class _QuickBar extends StatelessWidget {
       selected: selected,
       child: TextButton(
         style: _style(
-          urgent
-              ? colors.warn
-              : selected
-              ? scheme.primary
-              : scheme.onSurface,
-          background: !selected
-              ? null
+          selected
+              ? scheme.onSurface
               : urgent
-              ? colors.waitingBackground
-              : colors.aiBubble,
+              ? colors.warn
+              : scheme.onSurfaceVariant,
+          line: selected ? scheme.primary : null,
         ),
         onPressed: () => onSelect(item),
         child: Text(count == null ? label : AppStrings.withCount(label, count)),
@@ -547,13 +548,21 @@ class _QuickBar extends StatelessWidget {
     );
   }
 
-  static ButtonStyle _style(Color foreground, {Color? background}) =>
+  /// [line]: vạch dưới của mục đang chọn.
+  static ButtonStyle _style(Color foreground, {Color? line}) =>
       TextButton.styleFrom(
         foregroundColor: foreground,
-        backgroundColor: background,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
         minimumSize: const Size.square(AppSizes.minTouch),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        shape: LinearBorder.bottom(
+          side: line == null
+              ? BorderSide.none
+              : BorderSide(color: line, width: 3),
+        ),
+        textStyle: TextStyle(
+          fontSize: 15,
+          fontWeight: line == null ? FontWeight.w500 : FontWeight.w700,
+        ),
       );
 }
 
@@ -663,8 +672,10 @@ class _AccountSheet extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: AppSpacing.lg),
       children: [
         ListTile(
-          leading: const Icon(Icons.account_circle_outlined),
-          title: Text(user.fullName.isEmpty ? user.email : user.fullName),
+          title: Text(
+            user.fullName.isEmpty ? user.email : user.fullName,
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
           subtitle: user.fullName.isEmpty ? null : Text(user.email),
         ),
         const Divider(),
@@ -730,6 +741,12 @@ class _Message extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: AppSpacing.lg,
             children: [
+              if (action == null)
+                Icon(
+                  Icons.inbox_outlined,
+                  size: 56,
+                  color: Theme.of(context).colorScheme.outline,
+                ),
               Semantics(
                 container: true,
                 liveRegion: true,

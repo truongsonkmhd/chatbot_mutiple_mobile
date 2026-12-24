@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
@@ -11,6 +10,7 @@ import '../../models/ticket.dart';
 import '../../models/user.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/ticket_repository.dart';
+import '../common/search_box.dart';
 import '../common/section_views.dart';
 import '../common/stale_strip.dart';
 import 'ticket_create_screen.dart';
@@ -125,8 +125,10 @@ class _TicketsScreenState extends State<TicketsScreen> {
       final problem = _viewModel.problem;
       final refused = problem?.refused ?? false;
       return Scaffold(
+        backgroundColor: Theme.of(context).colorScheme.surface,
         appBar: AppBar(
-          title: const Text(TicketStrings.title),
+          titleSpacing: refused ? null : 0,
+          title: refused ? const Text(TicketStrings.title) : _searchField(),
           actions: [
             if (!refused && (_user?.canManageTickets ?? false))
               IconButton(
@@ -144,14 +146,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
                     action: AppStrings.retry,
                     onAction: _viewModel.retry,
                   )
-                : Column(
-                    children: [
-                      _searchField(),
-                      Expanded(
-                        child: StaleStrip(text: _staleText, child: _list()),
-                      ),
-                    ],
-                  ),
+                : StaleStrip(text: _staleText, child: _list()),
           ),
         ),
       );
@@ -170,32 +165,13 @@ class _TicketsScreenState extends State<TicketsScreen> {
         : TicketStrings.loadFailed;
   }
 
-  Widget _searchField() => Padding(
-    padding: const EdgeInsets.all(AppSpacing.sm),
-    child: Semantics(
-      label: TicketStrings.searchLabel,
-      child: TextField(
-        controller: _search,
-        textInputAction: TextInputAction.search,
-        autocorrect: false,
-        inputFormatters: [
-          LengthLimitingTextInputFormatter(TicketsViewModel.maxSearchLength),
-        ],
-        onChanged: _viewModel.searchChanged,
-        decoration: InputDecoration(
-          hintText: TicketStrings.searchHint,
-          isDense: true,
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _search.text.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: AppStrings.clearSearch,
-                  onPressed: _clearSearch,
-                  icon: const Icon(Icons.close),
-                ),
-        ),
-      ),
-    ),
+  Widget _searchField() => SearchBox(
+    controller: _search,
+    label: TicketStrings.searchLabel,
+    hint: TicketStrings.searchHint,
+    maxLength: TicketsViewModel.maxSearchLength,
+    onChanged: _viewModel.searchChanged,
+    onClear: _clearSearch,
   );
 
   Widget _list() => RefreshIndicator(

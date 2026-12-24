@@ -529,7 +529,7 @@ void main() {
         );
       }
       expect(find.byType(SelectableText), findsNothing);
-      expect(find.text(AppStrings.you), findsOneWidget);
+      expect(find.text(AppStrings.you), findsNothing);
       expect(
         find.bySemanticsLabel(
           '${AppStrings.you}, ${AppStrings.imageCount(2)}, '
@@ -586,7 +586,7 @@ void main() {
       expect(find.byType(MemoryPhoto), findsNothing);
       expect(find.byType(AttachmentImage), findsOneWidget);
       expect(find.byType(SelectableText), findsNothing);
-      expect(find.text(AppStrings.you), findsOneWidget);
+      expect(find.text(AppStrings.you), findsNothing);
     });
   });
 

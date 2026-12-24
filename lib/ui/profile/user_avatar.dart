@@ -24,7 +24,11 @@ class UserAvatar extends StatelessWidget {
     final initial = Center(
       child: Text(
         name.trim().isEmpty ? '?' : name.trim().characters.first.toUpperCase(),
-        style: TextStyle(fontSize: radius, fontWeight: FontWeight.w600),
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: radius,
+          fontWeight: FontWeight.w600,
+        ),
         textScaler: TextScaler.noScaling,
       ),
     );
@@ -33,7 +37,7 @@ class UserAvatar extends StatelessWidget {
         child: SizedBox.square(
           dimension: size,
           child: ColoredBox(
-            color: AppColors.of(context).avatarFor(user.id),
+            color: AppColors.avatarFor(user.id),
             child: switch (picture) {
               null => initial,
               final url => Image.network(

@@ -23,6 +23,7 @@ import '../../repositories/ticket_repository.dart';
 import '../../repositories/zalo_repository.dart';
 import '../common/failure_text.dart';
 import '../common/stale_strip.dart';
+import '../inbox/channel_avatar.dart';
 import '../tickets/ticket_create_screen.dart';
 import '../tickets/ticket_screen.dart';
 import 'composer.dart';
@@ -842,9 +843,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
   Widget build(BuildContext context) {
     final detail = _viewModel.detail;
     return Scaffold(
+      backgroundColor: AppColors.of(context).threadBackground,
       appBar: _appBar(context, detail),
       body: SafeArea(
         top: false,
+        // Phần dưới do [_content] tô, liền màu với ô soạn tin.
+        bottom: detail == null,
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(
@@ -864,6 +868,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   PreferredSizeWidget _appBar(BuildContext context, ConversationDetail? c) {
     final text = Theme.of(context).textTheme;
+    final onHeader = AppColors.of(context).onHeader;
     final actions = _viewModel.actions;
     final busy = _viewModel.running != null;
     final largeText = MediaQuery.textScalerOf(context).scale(10) >= 13;
@@ -882,31 +887,47 @@ class _ConversationScreenState extends State<ConversationScreen> {
       titleSpacing: 0,
       title: c == null
           ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          : Row(
+              spacing: AppSpacing.sm,
               children: [
-                Text(
-                  c.customerLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                ChannelAvatar(
+                  name: c.customerLabel,
+                  seed: c.sessionId,
+                  channel: c.channel,
+                  radius: 18,
                 ),
-                Text(
-                  [
-                    AppStrings.channelLabel(c.channel),
-                    c.channelPageName?.trim() ?? '',
-                    c.title?.trim() ?? '',
-                  ].where((part) => part.isNotEmpty).join(' · '),
-                  style: text.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        c.customerLabel,
+                        style: text.titleMedium?.copyWith(color: onHeader),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      Text(
+                        [
+                          AppStrings.channelLabel(c.channel),
+                          c.channelPageName?.trim() ?? '',
+                          c.title?.trim() ?? '',
+                        ].where((part) => part.isNotEmpty).join(' · '),
+                        style: text.bodySmall?.copyWith(color: onHeader),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
       actions: [
         if (actions.close && !largeText)
           TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: onHeader,
+              disabledForegroundColor: onHeader,
+            ),
             onPressed: busy ? null : () => unawaited(_run(ThreadAction.close)),
             child: ActionLabel(
               AppStrings.close,
@@ -917,10 +938,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
           PopupMenuButton<VoidCallback>(
             tooltip: AppStrings.moreActions,
             icon: _viewModel.running == ThreadAction.assign
-                ? const SizedBox.square(
+                ? SizedBox.square(
                     dimension: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
+                      color: onHeader,
                       semanticsLabel: AppStrings.assigning,
                     ),
                   )
@@ -1078,6 +1100,13 @@ class _ConversationScreenState extends State<ConversationScreen> {
             onAdd: () => unawaited(_attach()),
             onRemove: _removeAttachment,
           ),
+        ColoredBox(
+          color: Theme.of(context).colorScheme.surface,
+          child: SizedBox(
+            width: double.infinity,
+            height: MediaQuery.paddingOf(context).bottom,
+          ),
+        ),
       ],
     );
   }
@@ -1114,14 +1143,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
                   _sliver(
                     detail,
                     count: historyLength,
-                    itemAt: (index) => _items[historyLength - 1 - index],
+                    at: (index) => historyLength - 1 - index,
                     indexOf: (index) => historyLength - 1 - index,
                   ),
                   _sliver(
                     detail,
                     key: _newSliver,
                     count: _items.length - historyLength,
-                    itemAt: (index) => _items[historyLength + index],
+                    at: (index) => historyLength + index,
                     indexOf: (index) => index - historyLength,
                   ),
                 ],
@@ -1140,8 +1169,8 @@ class _ConversationScreenState extends State<ConversationScreen> {
                 tooltip: AppStrings.scrollToLatest(unseen),
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(AppSizes.minTouch),
-                  backgroundColor: AppColors.of(context).accentSolid,
-                  foregroundColor: AppColors.of(context).onAccentSolid,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  foregroundColor: Theme.of(context).colorScheme.primary,
                 ),
                 onPressed: _showLatest,
                 icon: const Icon(Icons.arrow_downward),
@@ -1152,11 +1181,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
+  /// Tin khách ngay sau một tin khách nữa thì không lặp lại ảnh đại diện.
+  bool _startsGroup(int itemIndex) {
+    bool fromCustomer(ThreadItem item) => switch (item) {
+      EntryItem(entry: ServerEntry(:final message)) =>
+        message.messageType == MessageType.user,
+      _ => false,
+    };
+    return switch (_items[itemIndex]) {
+      EntryItem(day: null) =>
+        itemIndex == 0 || !fromCustomer(_items[itemIndex - 1]),
+      _ => true,
+    };
+  }
+
   Widget _sliver(
     ConversationDetail detail, {
     Key? key,
     required int count,
-    required ThreadItem Function(int index) itemAt,
+    required int Function(int index) at,
     required int Function(int itemIndex) indexOf,
   }) {
     final canReply = _viewModel.actions.reply;
@@ -1174,10 +1217,11 @@ class _ConversationScreenState extends State<ConversationScreen> {
         return index < 0 || index >= count ? null : index;
       },
       itemBuilder: (context, index) {
-        final item = itemAt(index);
+        final item = _items[at(index)];
         return ThreadItemView(
           key: ValueKey(item.key),
           item: item,
+          startsGroup: _startsGroup(at(index)),
           conversation: detail,
           myUserId: myUserId,
           now: now,

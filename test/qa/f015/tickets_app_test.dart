@@ -46,8 +46,7 @@ void main() {
   Future<void> openTickets(WidgetTester tester) async {
     await app.launch(realConversation: true);
     await app.submitLogin();
-    await tap(tester, find.byTooltip('Tài khoản'));
-    await tap(tester, find.widgetWithText(ListTile, 'Phiếu hỗ trợ'));
+    await tap(tester, find.widgetWithText(NavigationDestination, 'Phiếu'));
   }
 
   Finder chip(String text) => find.widgetWithText(ChoiceChip, text);
@@ -248,6 +247,7 @@ void main() {
     app.server.an.permissions = {'view_assigned_chats'};
     await app.launch(realConversation: true);
     await app.submitLogin();
+    expect(find.widgetWithText(NavigationDestination, 'Phiếu'), findsNothing);
     await tap(tester, find.byTooltip('Tài khoản'));
     expect(find.text('Phiếu hỗ trợ'), findsNothing);
     expect(app.server.to(qaTickets), isEmpty);

@@ -283,13 +283,12 @@ class _SendBubble extends StatelessWidget {
     final withImages = imageCount == 0
         ? null
         : ZaloStrings.withImages(imageCount);
-    const round = Radius.circular(AppRadius.bubble);
     return Align(
       alignment: Alignment.centerRight,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: min(
-            MediaQuery.sizeOf(context).width * .82,
+            MediaQuery.sizeOf(context).width * .78,
             AppSizes.maxBubbleWidth,
           ),
         ),
@@ -315,17 +314,7 @@ class _SendBubble extends StatelessWidget {
                   DecoratedBox(
                     decoration: BoxDecoration(
                       color: fromAi ? colors.aiBubble : colors.teamBubble,
-                      border: Border.all(
-                        color: fromAi
-                            ? colors.aiBubbleBorder
-                            : colors.teamBubbleBorder,
-                      ),
-                      borderRadius: const BorderRadius.only(
-                        topLeft: round,
-                        topRight: round,
-                        bottomLeft: round,
-                        bottomRight: Radius.circular(AppRadius.bubbleTail),
-                      ),
+                      borderRadius: BorderRadius.circular(AppRadius.bubble),
                     ),
                     child: Padding(
                       padding: const EdgeInsets.symmetric(
@@ -336,13 +325,16 @@ class _SendBubble extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         spacing: AppSpacing.xs,
                         children: [
-                          Text(
-                            label,
-                            style: small?.copyWith(
-                              color: fromAi ? colors.accentInk : colors.coral,
-                              fontWeight: FontWeight.w600,
+                          if (label != AppStrings.you)
+                            Text(
+                              label,
+                              style: small?.copyWith(
+                                color: fromAi
+                                    ? colors.aiInk
+                                    : theme.colorScheme.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
                           if (images.isNotEmpty)
                             Wrap(
                               spacing: AppSpacing.xs,
@@ -366,6 +358,13 @@ class _SendBubble extends StatelessWidget {
                                 color: colors.text2,
                               ),
                             ),
+                          if (calm.isNotEmpty)
+                            Text(
+                              calm,
+                              style: small?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -381,9 +380,9 @@ class _SendBubble extends StatelessWidget {
                         fontWeight: index == 0 ? FontWeight.w600 : null,
                       ),
                     ),
-                  for (final line in [if (calm.isNotEmpty) calm, ?hint])
+                  if (hint != null)
                     Text(
-                      line,
+                      hint,
                       textAlign: TextAlign.end,
                       style: small?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,

@@ -127,7 +127,7 @@ class _FileCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: colors.teamBubble,
             border: Border.all(color: colors.teamBubbleBorder),
-            borderRadius: BorderRadius.circular(AppRadius.bubbleTail),
+            borderRadius: BorderRadius.circular(AppRadius.thumb),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,

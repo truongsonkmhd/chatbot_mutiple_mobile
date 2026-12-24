@@ -23,8 +23,9 @@
 | F014 | Trang cá nhân: tên, ảnh đại diện, đổi mật khẩu, bật tắt đang trực | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 | F015 | Phiếu hỗ trợ: danh sách, chi tiết, nhận, giải quyết, ghi chú, nhắn khách, tạo từ hội thoại | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 | F016 | Báo cáo: số liệu theo kỳ, biểu đồ, cảm xúc khách, bảng nhân viên | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
+| F017 | Giao diện kiểu ứng dụng nhắn tin: thanh trên xanh có ô tìm, bốn mục ở thanh dưới, bong bóng mới; sáng và tối | implemented | test tự động đạt với máy chủ giả; đã chạy trên máy ảo Android 15; chưa chạy điện thoại thật, iOS, máy chủ thật | Thử trên điện thoại với máy chủ thật |
 
-Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 1437/1437 đạt, kiểm thử Kotlin 32/32 đạt, build được APK bản debug và bản phát hành.
+Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạch, `flutter test` 1444/1444 đạt, kiểm thử Kotlin 32/32 đạt, build được APK bản debug và bản phát hành.
 
 Đã thử trên máy ảo Android 15 với máy chủ giả:
 
@@ -42,6 +43,7 @@ Lần kiểm gần nhất (24/12/2026): `dart format` và `flutter analyze` sạ
 - Trang cá nhân: đổi ảnh từ thư viện, bật tắt đang trực, đổi mật khẩu sai rồi đúng.
 - Phiếu hỗ trợ: nhận phiếu, nhắn khách (gửi một lần), giải quyết, tạo phiếu từ hội thoại.
 - Báo cáo: xem 7 ngày, biểu đồ, bảng nhân viên.
+- Giao diện mới (F017): bốn mục ở thanh dưới, hội thoại, gửi tin; nền sáng, nền tối, chữ 200%, cỡ màn hình máy tính bảng.
 
 Chưa kiểm: điện thoại thật, iOS, máy chủ thật, tài khoản Zalo thật, TalkBack/VoiceOver, máy tính bảng và máy gập thật, ảnh HEIC và máy ảnh thật, hội thoại rất dài trên máy yếu. Bản phát hành chưa có khoá ký riêng.
 

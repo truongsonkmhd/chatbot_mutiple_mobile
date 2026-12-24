@@ -1,8 +1,14 @@
+import 'dart:ui' show FlutterView;
+
 import 'package:flutter/material.dart';
 
 import '../ui/inbox/open_conversation.dart';
 import 'theme.dart';
 import 'two_pane_strings.dart';
+
+/// Đủ rộng cho danh sách và hội thoại nằm cạnh nhau.
+bool isTwoPane(FlutterView view) =>
+    view.physicalSize.width / view.devicePixelRatio >= AppSizes.twoPaneWidth;
 
 /// Route của một hội thoại. Ở màn rộng nó chỉ chiếm cột phải và để danh sách
 /// bên dưới vẫn thấy, vẫn chạm được.

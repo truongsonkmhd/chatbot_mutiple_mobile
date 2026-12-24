@@ -26,8 +26,6 @@ void main() {
       };
     }
     await app.launchSignedIn();
-    await tester.tap(find.byTooltip('Tài khoản'));
-    await app.settle();
   }
 
   Future<void> tap(WidgetTester tester, Finder finder) async {
@@ -38,7 +36,7 @@ void main() {
 
   Future<void> openReport(WidgetTester tester) async {
     await signIn(tester);
-    await tap(tester, find.widgetWithText(ListTile, 'Báo cáo'));
+    await tap(tester, find.widgetWithText(NavigationDestination, 'Báo cáo'));
   }
 
   List<String?> ranges(String path) => [
@@ -81,7 +79,7 @@ void main() {
   ) async {
     await signIn(tester);
     app.server.intercepts[qaTeam] = (_) => http.Response('', 500);
-    await tap(tester, find.widgetWithText(ListTile, 'Báo cáo'));
+    await tap(tester, find.widgetWithText(NavigationDestination, 'Báo cáo'));
     expect(find.text('1.234'), findsOneWidget);
     expect(find.text('Tích cực, thang từ -1 đến 1'), findsOneWidget);
     expect(find.text('Không tải được bảng hiệu suất.'), findsOneWidget);

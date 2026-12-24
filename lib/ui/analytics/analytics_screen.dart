@@ -79,7 +79,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
       width: double.infinity,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.all(AppSpacing.sm),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.lg,
+          vertical: AppSpacing.sm,
+        ),
         child: Row(
           spacing: AppSpacing.sm,
           children: [
@@ -223,7 +226,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           series: [
             ChartSeries(
               name: AnalyticsStrings.conversations,
-              color: colors.accentInk,
+              color: colors.accentSolid,
               points: data.conversations.points,
             ),
           ],
@@ -239,12 +242,12 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           series: [
             ChartSeries(
               name: AnalyticsStrings.aiClosures,
-              color: colors.accentInk,
+              color: colors.aiInk,
               points: data.aiClosures.points,
             ),
             ChartSeries(
               name: AnalyticsStrings.transfers,
-              color: colors.purple,
+              color: colors.accentSolid,
               stroke: ChartStroke.dashed,
               points: data.transfers.points,
             ),
@@ -305,12 +308,12 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         series: [
           ChartSeries(
             name: AnalyticsStrings.bots,
-            color: colors.accentInk,
+            color: colors.aiInk,
             points: data.aiRating.points,
           ),
           ChartSeries(
             name: AnalyticsStrings.staff,
-            color: colors.purple,
+            color: colors.accentSolid,
             stroke: ChartStroke.dashed,
             points: data.staffRating.points,
           ),
@@ -373,7 +376,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
           series: [
             ChartSeries(
               name: AnalyticsStrings.averageSentiment,
-              color: colors.accentInk,
+              color: colors.accentSolid,
               points: data.points,
             ),
           ],

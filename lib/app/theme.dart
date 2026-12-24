@@ -9,13 +9,14 @@ abstract final class AppSpacing {
 }
 
 abstract final class AppRadius {
-  static const double button = 11;
-  static const double input = 12;
-  static const double card = 18;
+  static const double button = 24;
+  static const double input = 10;
+  static const double card = 12;
   static const double bubble = 12;
+  static const double pill = 28;
 
-  /// Góc bong bóng ở phía người gửi.
-  static const double bubbleTail = 4;
+  /// Ảnh và tệp thu nhỏ.
+  static const double thumb = 6;
 }
 
 abstract final class AppSizes {
@@ -29,94 +30,135 @@ abstract final class AppSizes {
   /// Từ bề rộng này thì danh sách và hội thoại nằm cạnh nhau.
   static const double twoPaneWidth = 840;
   static const double listPaneWidth = 360;
+
+  /// Thấp hơn mức này (điện thoại nằm ngang) thì thanh dưới chỉ còn biểu tượng.
+  static const double shortScreen = 500;
 }
 
 /// Màu ngoài ColorScheme. Lấy bằng `AppColors.of(context)`.
 @immutable
 final class AppColors extends ThemeExtension<AppColors> {
   const AppColors({
+    required this.header,
+    required this.onHeader,
+    required this.threadBackground,
     required this.accentSolid,
     required this.onAccentSolid,
-    required this.accentInk,
+    required this.aiInk,
+    required this.teamBubble,
+    required this.selectedFill,
+    required this.neutralFill,
     required this.text2,
     required this.coral,
     required this.teal,
-    required this.purple,
     required this.warn,
     required this.positive,
     required this.customerBubble,
-    required this.avatarNeutral,
   });
 
   static const dark = AppColors(
-    accentSolid: Color(0xFFC9F24E),
-    onAccentSolid: Color(0xFF0B0C10),
-    accentInk: Color(0xFFC9F24E),
-    text2: Color(0xFFE7EAF0),
-    coral: Color(0xFFFF8A73),
-    teal: Color(0xFF5FE3D6),
-    purple: Color(0xFF9D8CFF),
-    warn: Color(0xFFE6A23C),
-    positive: Color(0xFF7CE38B),
-    customerBubble: Color.from(alpha: .06, red: 1, green: 1, blue: 1),
-    avatarNeutral: Color.from(alpha: .12, red: 1, green: 1, blue: 1),
+    header: Color(0xFF22262B),
+    onHeader: Color(0xFFE9ECEF),
+    threadBackground: Color(0xFF0D1013),
+    accentSolid: Color(0xFF0068FF),
+    onAccentSolid: Color(0xFFFFFFFF),
+    aiInk: Color(0xFFC4B5FD),
+    teamBubble: Color(0xFF12345E),
+    selectedFill: Color(0xFF1B2F4B),
+    neutralFill: Color(0xFF2C3138),
+    text2: Color(0xFFE3E6EA),
+    coral: Color(0xFFFDA27E),
+    teal: Color(0xFF5EEAD4),
+    warn: Color(0xFFFBBF24),
+    positive: Color(0xFF6EE7B7),
+    customerBubble: Color(0xFF262B31),
   );
 
   static const light = AppColors(
-    accentSolid: Color(0xFFC9F24E),
-    onAccentSolid: Color(0xFF0B0C10),
-    accentInk: Color(0xFF416A0A),
-    text2: Color(0xFF222732),
-    coral: Color(0xFFAC4829),
-    teal: Color(0xFF097171),
-    purple: Color(0xFF6454BF),
-    warn: Color(0xFF825514),
-    positive: Color(0xFF187742),
-    customerBubble: Color(0x0F11151E),
-    avatarNeutral: Color(0x1A11151E),
+    header: Color(0xFF005AE0),
+    onHeader: Color(0xFFFFFFFF),
+    threadBackground: Color(0xFFE2E9F1),
+    accentSolid: Color(0xFF005AE0),
+    onAccentSolid: Color(0xFFFFFFFF),
+    aiInk: Color(0xFF6D28D9),
+    teamBubble: Color(0xFFDBEBFF),
+    selectedFill: Color(0xFFE5EFFF),
+    neutralFill: Color(0xFFEEF0F4),
+    text2: Color(0xFF081C36),
+    coral: Color(0xFFB93A0C),
+    teal: Color(0xFF115E59),
+    warn: Color(0xFF854D0E),
+    positive: Color(0xFF047857),
+    customerBubble: Color(0xFFFFFFFF),
   );
 
   static AppColors of(BuildContext context) =>
       Theme.of(context).extension<AppColors>()!;
 
+  /// Thanh trên của mọi màn.
+  final Color header;
+  final Color onHeader;
+
+  /// Nền phía sau các bong bóng.
+  final Color threadBackground;
+
   /// Nền nút chính. Không dùng làm màu chữ trên nền sáng.
   final Color accentSolid;
   final Color onAccentSolid;
 
-  /// Màu nhấn đọc được trên nền; dùng cho nhãn và bong bóng của AI.
-  final Color accentInk;
+  /// Mọi thứ do AI làm: nhãn, bong bóng, đường trên biểu đồ.
+  final Color aiInk;
+
+  /// Bong bóng của nhân viên.
+  final Color teamBubble;
+
+  /// Dòng hoặc nút đang chọn.
+  final Color selectedFill;
+
+  /// Ô tìm và nhãn không mang màu riêng.
+  final Color neutralFill;
+
   final Color text2;
   final Color coral;
   final Color teal;
-  final Color purple;
   final Color warn;
   final Color positive;
   final Color customerBubble;
-  final Color avatarNeutral;
 
-  Color get aiBubble => accentInk.withValues(alpha: .10);
-  Color get aiBubbleBorder => accentInk.withValues(alpha: .24);
-  Color get teamBubble => coral.withValues(alpha: .13);
-  Color get teamBubbleBorder => coral.withValues(alpha: .28);
-  Color get waitingBackground => warn.withValues(alpha: .10);
-  Color get waitingBorder => warn.withValues(alpha: .35);
-  Color get waitingLateBackground => warn.withValues(alpha: .22);
-  Color get noteBackground => purple.withValues(alpha: .15);
-  Color get noteBorder => purple.withValues(alpha: .28);
+  static const _amber = Color(0xFFF59E0B);
 
-  /// Nền avatar, cố định theo [seed] (`session_id`).
-  Color avatarFor(String seed) {
+  /// Pha lên nền bong bóng khách chứ không để trong suốt: để trong suốt thì
+  /// màu ấm bị đục trên nền xanh của hội thoại.
+  Color _tint(Color color, double alpha) =>
+      Color.alphaBlend(color.withValues(alpha: alpha), customerBubble);
+
+  Color get aiBubble => _tint(aiInk, .12);
+  Color get aiBubbleBorder => aiInk.withValues(alpha: .24);
+
+  Color get teamBubbleBorder => accentSolid.withValues(alpha: .28);
+  Color get waitingBackground => _tint(_amber, .14);
+  Color get waitingBorder => _tint(_amber, .60);
+  Color get waitingLateBackground => _tint(_amber, .28);
+  Color get noteBackground => _tint(teal, .12);
+  Color get noteBorder => teal.withValues(alpha: .30);
+
+  /// Nền avatar, cố định theo [seed] (`session_id`). Chữ bên trên màu trắng.
+  static Color avatarFor(String seed) {
     var hash = 0;
     for (final unit in seed.codeUnits) {
       hash = (hash * 31 + unit) & 0xFFFFFFFF;
     }
-    return [
-      teal.withValues(alpha: .12),
-      purple.withValues(alpha: .15),
-      coral.withValues(alpha: .12),
-      avatarNeutral,
-    ][hash % 4];
+    return avatars[hash % avatars.length];
   }
+
+  static const avatars = [
+    Color(0xFF0F766E),
+    Color(0xFF7C3AED),
+    Color(0xFFC2410C),
+    Color(0xFF005AE0),
+    Color(0xFFBE185D),
+    Color(0xFF52617A),
+  ];
 
   /// Nền huy hiệu kênh, biểu tượng vẽ màu trắng. Kênh lạ dùng màu kênh web.
   static Color channel(String channel) => switch (channel) {
@@ -133,29 +175,37 @@ final class AppColors extends ThemeExtension<AppColors> {
 
   @override
   AppColors copyWith({
+    Color? header,
+    Color? onHeader,
+    Color? threadBackground,
     Color? accentSolid,
     Color? onAccentSolid,
-    Color? accentInk,
+    Color? aiInk,
+    Color? teamBubble,
+    Color? selectedFill,
+    Color? neutralFill,
     Color? text2,
     Color? coral,
     Color? teal,
-    Color? purple,
     Color? warn,
     Color? positive,
     Color? customerBubble,
-    Color? avatarNeutral,
   }) => AppColors(
+    header: header ?? this.header,
+    onHeader: onHeader ?? this.onHeader,
+    threadBackground: threadBackground ?? this.threadBackground,
     accentSolid: accentSolid ?? this.accentSolid,
     onAccentSolid: onAccentSolid ?? this.onAccentSolid,
-    accentInk: accentInk ?? this.accentInk,
+    aiInk: aiInk ?? this.aiInk,
+    teamBubble: teamBubble ?? this.teamBubble,
+    selectedFill: selectedFill ?? this.selectedFill,
+    neutralFill: neutralFill ?? this.neutralFill,
     text2: text2 ?? this.text2,
     coral: coral ?? this.coral,
     teal: teal ?? this.teal,
-    purple: purple ?? this.purple,
     warn: warn ?? this.warn,
     positive: positive ?? this.positive,
     customerBubble: customerBubble ?? this.customerBubble,
-    avatarNeutral: avatarNeutral ?? this.avatarNeutral,
   );
 
   @override
@@ -163,17 +213,21 @@ final class AppColors extends ThemeExtension<AppColors> {
     if (other == null) return this;
     Color mix(Color a, Color b) => Color.lerp(a, b, t)!;
     return AppColors(
+      header: mix(header, other.header),
+      onHeader: mix(onHeader, other.onHeader),
+      threadBackground: mix(threadBackground, other.threadBackground),
       accentSolid: mix(accentSolid, other.accentSolid),
       onAccentSolid: mix(onAccentSolid, other.onAccentSolid),
-      accentInk: mix(accentInk, other.accentInk),
+      aiInk: mix(aiInk, other.aiInk),
+      teamBubble: mix(teamBubble, other.teamBubble),
+      selectedFill: mix(selectedFill, other.selectedFill),
+      neutralFill: mix(neutralFill, other.neutralFill),
       text2: mix(text2, other.text2),
       coral: mix(coral, other.coral),
       teal: mix(teal, other.teal),
-      purple: mix(purple, other.purple),
       warn: mix(warn, other.warn),
       positive: mix(positive, other.positive),
       customerBubble: mix(customerBubble, other.customerBubble),
-      avatarNeutral: mix(avatarNeutral, other.avatarNeutral),
     );
   }
 }
@@ -181,41 +235,49 @@ final class AppColors extends ThemeExtension<AppColors> {
 abstract final class AppTheme {
   static final ThemeData dark = _build(
     colors: AppColors.dark,
-    background: const Color(0xFF0B0C10),
+    background: const Color(0xFF14171A),
     scheme: const ColorScheme(
       brightness: Brightness.dark,
-      primary: Color(0xFFC9F24E),
-      onPrimary: Color(0xFF0B0C10),
-      secondary: Color(0xFFC9F24E),
-      onSecondary: Color(0xFF0B0C10),
-      error: Color(0xFFFF6B6B),
-      onError: Color(0xFF0B0C10),
-      surface: Color(0xFF13151C),
-      onSurface: Color(0xFFF5F6F8),
-      surfaceContainerLow: Color(0xFF0E0F14),
-      onSurfaceVariant: Color(0xFF9CA3B0),
-      outline: Color(0xFF9CA3B0),
-      outlineVariant: Color.from(alpha: .10, red: 1, green: 1, blue: 1),
+      primary: Color(0xFF7DB6FF),
+      onPrimary: Color(0xFF14171A),
+      primaryContainer: Color(0xFF1B2F4B),
+      onPrimaryContainer: Color(0xFFDBE7FF),
+      secondary: Color(0xFF7DB6FF),
+      onSecondary: Color(0xFF14171A),
+      secondaryContainer: Color(0xFF1B2F4B),
+      onSecondaryContainer: Color(0xFFDBE7FF),
+      error: Color(0xFFFCA5A5),
+      onError: Color(0xFF14171A),
+      surface: Color(0xFF1C2024),
+      onSurface: Color(0xFFE9ECEF),
+      surfaceContainerLow: Color(0xFF1C2024),
+      onSurfaceVariant: Color(0xFFA6AFBA),
+      outline: Color(0xFF7D8794),
+      outlineVariant: Color(0xFF31373E),
     ),
   );
 
   static final ThemeData light = _build(
     colors: AppColors.light,
-    background: const Color(0xFFEEF0F4),
+    background: const Color(0xFFF4F5F7),
     scheme: const ColorScheme(
       brightness: Brightness.light,
-      primary: Color(0xFF416A0A),
+      primary: Color(0xFF005AE0),
       onPrimary: Color(0xFFFFFFFF),
-      secondary: Color(0xFF416A0A),
+      primaryContainer: Color(0xFFE5EFFF),
+      onPrimaryContainer: Color(0xFF0047B3),
+      secondary: Color(0xFF005AE0),
       onSecondary: Color(0xFFFFFFFF),
-      error: Color(0xFFB33F3F),
+      secondaryContainer: Color(0xFFE5EFFF),
+      onSecondaryContainer: Color(0xFF0047B3),
+      error: Color(0xFFB91C1C),
       onError: Color(0xFFFFFFFF),
       surface: Color(0xFFFFFFFF),
-      onSurface: Color(0xFF171A21),
+      onSurface: Color(0xFF081C36),
       surfaceContainerLow: Color(0xFFFFFFFF),
-      onSurfaceVariant: Color(0xFF5C6473),
-      outline: Color(0xFF5C6473),
-      outlineVariant: Color(0x1711151E),
+      onSurfaceVariant: Color(0xFF52617A),
+      outline: Color(0xFF7A8799),
+      outlineVariant: Color(0xFFE3E6EB),
     ),
   );
 
@@ -224,16 +286,34 @@ abstract final class AppTheme {
     required Color background,
     required ColorScheme scheme,
   }) {
+    // Khoảng cách chữ mặc định của Material quá thưa với tiếng Việt có dấu.
     const text = TextTheme(
-      headlineSmall: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-      titleLarge: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-      titleMedium: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-      bodyLarge: TextStyle(fontSize: 16, height: 1.45),
-      bodyMedium: TextStyle(fontSize: 14),
-      bodySmall: TextStyle(fontSize: 12),
-      labelLarge: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-      labelMedium: TextStyle(fontSize: 12),
-      labelSmall: TextStyle(fontSize: 12),
+      headlineSmall: TextStyle(
+        fontSize: 26,
+        height: 1.25,
+        letterSpacing: -.2,
+        fontWeight: FontWeight.w700,
+      ),
+      titleLarge: TextStyle(
+        fontSize: 20,
+        letterSpacing: -.1,
+        fontWeight: FontWeight.w700,
+      ),
+      titleMedium: TextStyle(
+        fontSize: 16,
+        letterSpacing: 0,
+        fontWeight: FontWeight.w600,
+      ),
+      bodyLarge: TextStyle(fontSize: 16, height: 1.45, letterSpacing: 0),
+      bodyMedium: TextStyle(fontSize: 14, height: 1.4, letterSpacing: 0),
+      bodySmall: TextStyle(fontSize: 12.5, height: 1.35, letterSpacing: 0),
+      labelLarge: TextStyle(
+        fontSize: 15,
+        letterSpacing: 0,
+        fontWeight: FontWeight.w600,
+      ),
+      labelMedium: TextStyle(fontSize: 12.5, letterSpacing: 0),
+      labelSmall: TextStyle(fontSize: 12, letterSpacing: 0),
     );
     final buttonShape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.button),
@@ -251,10 +331,14 @@ abstract final class AppTheme {
       extensions: [colors],
       materialTapTargetSize: MaterialTapTargetSize.padded,
       appBarTheme: AppBarTheme(
-        backgroundColor: scheme.surfaceContainerLow,
-        foregroundColor: scheme.onSurface,
+        backgroundColor: colors.header,
+        foregroundColor: colors.onHeader,
+        titleTextStyle: text.titleLarge?.copyWith(
+          color: colors.onHeader,
+          fontSize: 18,
+          fontWeight: FontWeight.w600,
+        ),
         scrolledUnderElevation: 0,
-        shape: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
       cardTheme: CardThemeData(
         color: scheme.surface,
@@ -262,6 +346,63 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(AppRadius.card),
           side: BorderSide(color: scheme.outlineVariant),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        side: BorderSide(color: scheme.outlineVariant),
+        backgroundColor: scheme.surface,
+        selectedColor: scheme.primaryContainer,
+        checkmarkColor: scheme.onPrimaryContainer,
+        labelStyle: text.bodyMedium?.copyWith(
+          color: scheme.onSurface,
+          fontWeight: FontWeight.w500,
+        ),
+        secondaryLabelStyle: text.bodyMedium?.copyWith(
+          color: scheme.onPrimaryContainer,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        height: 68,
+        elevation: 0,
+        backgroundColor: scheme.surface,
+        // Phần đang mở nhận ra bằng biểu tượng đặc và chữ đậm, không cần nền.
+        indicatorColor: Colors.transparent,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? scheme.primary
+                : scheme.onSurfaceVariant,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? text.labelSmall?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w700,
+                )
+              : text.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w500,
+                ),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: scheme.surface,
+        dragHandleColor: scheme.outline,
+      ),
+      dialogTheme: DialogThemeData(
+        titleTextStyle: text.titleLarge?.copyWith(color: scheme.onSurface),
+        backgroundColor: scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+        ),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: scheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.input),
         ),
       ),
       dividerTheme: DividerThemeData(
@@ -280,6 +421,7 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: scheme.onSurface,
+          side: BorderSide(color: scheme.outline),
           minimumSize: buttonSize,
           shape: buttonShape,
         ),
@@ -299,8 +441,11 @@ abstract final class AppTheme {
         errorBorder: inputBorder(scheme.error),
         focusedErrorBorder: inputBorder(scheme.error, 2),
       ),
-      snackBarTheme: const SnackBarThemeData(
+      snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.input),
+        ),
       ),
     );
   }

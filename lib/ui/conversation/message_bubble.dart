@@ -11,6 +11,7 @@ import '../../models/message.dart';
 import '../../models/outgoing_attachment.dart';
 import '../../models/outgoing_message.dart';
 import '../common/failure_text.dart';
+import '../inbox/channel_avatar.dart';
 import 'conversation_view_model.dart';
 import 'message_attachments.dart';
 import 'thread_items.dart';
@@ -27,6 +28,7 @@ class ThreadItemView extends StatelessWidget {
   const ThreadItemView({
     super.key,
     required this.item,
+    this.startsGroup = true,
     required this.conversation,
     required this.myUserId,
     required this.now,
@@ -42,6 +44,9 @@ class ThreadItemView extends StatelessWidget {
   });
 
   final ThreadItem item;
+
+  /// Tin đầu trong một loạt tin khách: kèm ảnh đại diện.
+  final bool startsGroup;
   final Conversation conversation;
   final String myUserId;
   final DateTime now;
@@ -67,8 +72,8 @@ class ThreadItemView extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(
-      horizontal: AppSpacing.lg,
-      vertical: AppSpacing.md / 2,
+      horizontal: AppSpacing.md,
+      vertical: AppSpacing.xs,
     ),
     child: switch (item) {
       HandoverItem(:final reason, :final description) => _HandoverCard(
@@ -120,7 +125,14 @@ class ThreadItemView extends StatelessWidget {
         message.messageType == MessageType.agent && message.userId == myUserId;
     return _Bubble(
       side: side,
-      label: label,
+      label: mine ? null : label,
+      avatar: side == _Side.customer && startsGroup
+          ? ChannelAvatar(
+              name: conversation.customerLabel,
+              seed: conversation.sessionId,
+              radius: _Bubble.avatarSize / 2,
+            )
+          : null,
       speaker: label ?? conversation.customerLabel,
       text: message.isMissingZaloMedia
           ? [
@@ -177,7 +189,7 @@ class ThreadItemView extends StatelessWidget {
     final failure = outgoing.failure;
     return _Bubble(
       side: _Side.team,
-      label: AppStrings.you,
+      label: null,
       speaker: AppStrings.you,
       text: outgoing.text,
       waiting: outgoing.attachments,
@@ -300,6 +312,7 @@ class _Bubble extends StatelessWidget {
     required this.onReloadImage,
     required this.status,
     required this.busy,
+    this.avatar,
     this.products = const [],
     this.attachments = const [],
     this.waiting = const [],
@@ -307,7 +320,14 @@ class _Bubble extends StatelessWidget {
     this.actions = const [],
   });
 
+  static const double avatarSize = 32;
+
   final _Side side;
+
+  /// Ảnh đại diện của khách; null thì vẫn chừa chỗ cho thẳng hàng.
+  final Widget? avatar;
+
+  /// Tin của chính mình thì không cần nhãn.
   final String? label;
 
   /// Người gửi, cho trình đọc màn hình.
@@ -333,19 +353,14 @@ class _Bubble extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = AppColors.of(context);
     final small = theme.textTheme.bodySmall;
+    final muted = theme.colorScheme.onSurfaceVariant;
     final body = theme.textTheme.bodyLarge?.copyWith(color: colors.text2);
     final customer = side == _Side.customer;
-    final (background, border, labelColor) = switch (side) {
-      _Side.customer => (
-        colors.customerBubble,
-        theme.colorScheme.outlineVariant,
-        theme.colorScheme.onSurfaceVariant,
-      ),
-      _Side.ai => (colors.aiBubble, colors.aiBubbleBorder, colors.accentInk),
-      _Side.team => (colors.teamBubble, colors.teamBubbleBorder, colors.coral),
+    final (background, labelColor) = switch (side) {
+      _Side.customer => (colors.customerBubble, muted),
+      _Side.ai => (colors.aiBubble, colors.aiInk),
+      _Side.team => (colors.teamBubble, theme.colorScheme.primary),
     };
-    const round = Radius.circular(AppRadius.bubble);
-    const tail = Radius.circular(AppRadius.bubbleTail);
     final productLines = [
       for (final product in products)
         [product.title, ?product.price].join(' · '),
@@ -364,6 +379,10 @@ class _Bubble extends StatelessWidget {
         products.isEmpty &&
         files.isEmpty &&
         (photos.isNotEmpty || attachments.isNotEmpty);
+    // Có ảnh thì giờ nằm dưới ảnh, là phần cuối của tin.
+    final timeInside =
+        !imageOnly && photos.isEmpty && !attachments.any((a) => a.isImage);
+    final statusLine = Text(status, style: small?.copyWith(color: muted));
     final labelLine = switch (label) {
       null => null,
       final label => Text(
@@ -381,73 +400,68 @@ class _Bubble extends StatelessWidget {
       ...problems,
     ].where((part) => part.isNotEmpty).join(', ');
 
-    return Align(
-      alignment: customer ? Alignment.centerLeft : Alignment.centerRight,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: min(
-            MediaQuery.sizeOf(context).width * .82,
-            AppSizes.maxBubbleWidth,
-          ),
+    final bubble = ConstrainedBox(
+      constraints: BoxConstraints(
+        maxWidth: min(
+          MediaQuery.sizeOf(context).width * .78,
+          AppSizes.maxBubbleWidth,
         ),
-        child: Column(
-          crossAxisAlignment: customer
-              ? CrossAxisAlignment.start
-              : CrossAxisAlignment.end,
-          spacing: AppSpacing.xs,
-          children: [
-            if (!imageOnly)
-              Semantics(
-                container: true,
-                label: semanticLabel,
-                excludeSemantics: true,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: background,
-                    border: Border.all(color: border),
-                    borderRadius: BorderRadius.only(
-                      topLeft: round,
-                      topRight: round,
-                      bottomLeft: customer ? tail : round,
-                      bottomRight: customer ? round : tail,
-                    ),
+      ),
+      child: Column(
+        crossAxisAlignment: customer
+            ? CrossAxisAlignment.start
+            : CrossAxisAlignment.end,
+        spacing: AppSpacing.xs,
+        children: [
+          if (!imageOnly)
+            Semantics(
+              container: true,
+              label: semanticLabel,
+              excludeSemantics: true,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: background,
+                  borderRadius: BorderRadius.circular(AppRadius.bubble),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.sm,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.sm,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: AppSpacing.xs,
-                      children: [
-                        ?labelLine,
-                        if (text.isNotEmpty) SelectableText(text, style: body),
-                        for (final line in productLines)
-                          SelectableText(line, style: body),
-                        for (final file in files) AttachmentFile(file),
-                      ],
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: AppSpacing.xs,
+                    children: [
+                      ?labelLine,
+                      if (text.isNotEmpty) SelectableText(text, style: body),
+                      for (final line in productLines)
+                        SelectableText(line, style: body),
+                      for (final file in files)
+                        AttachmentFile(file, color: body?.color),
+                      if (timeInside && status.isNotEmpty) statusLine,
+                    ],
                   ),
                 ),
               ),
-            // Người gửi đã có trong nhãn đọc ở dòng trạng thái.
-            if (imageOnly && labelLine != null)
-              ExcludeSemantics(child: labelLine),
-            for (final photo in photos)
-              MemoryPhoto(image: photo, size: AttachmentImage.size),
-            for (final attachment in attachments)
-              if (attachment.isImage) ...[
-                AttachmentImage(
-                  attachment: attachment,
-                  image: imageOf(attachment),
-                  onOpen: () => onOpenImage(attachment),
-                  onReload: () => onReloadImage(attachment),
-                ),
-                if (attachment.caption?.trim() case final caption?
-                    when caption.isNotEmpty)
-                  Text(caption, style: theme.textTheme.bodyMedium),
-              ],
+            ),
+          // Người gửi đã có trong nhãn đọc ở dòng trạng thái.
+          if (imageOnly && labelLine != null)
+            ExcludeSemantics(child: labelLine),
+          for (final photo in photos)
+            MemoryPhoto(image: photo, size: AttachmentImage.size),
+          for (final attachment in attachments)
+            if (attachment.isImage) ...[
+              AttachmentImage(
+                attachment: attachment,
+                image: imageOf(attachment),
+                onOpen: () => onOpenImage(attachment),
+                onReload: () => onReloadImage(attachment),
+              ),
+              if (attachment.caption?.trim() case final caption?
+                  when caption.isNotEmpty)
+                Text(caption, style: theme.textTheme.bodyMedium),
+            ],
+          if (!timeInside || problems.isNotEmpty)
             Semantics(
               container: imageOnly,
               label: imageOnly ? semanticLabel : null,
@@ -466,29 +480,34 @@ class _Bubble extends StatelessWidget {
                         fontWeight: index == 0 ? FontWeight.w600 : null,
                       ),
                     ),
-                  Text(
-                    status,
-                    style: small?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
+                  if (!timeInside) statusLine,
                 ],
               ),
             ),
-            if (actions.isNotEmpty)
-              Wrap(
-                alignment: WrapAlignment.end,
-                children: [
-                  for (final (label, onPressed) in actions)
-                    TextButton(
-                      onPressed: busy ? null : onPressed,
-                      child: Text(label),
-                    ),
-                ],
-              ),
-          ],
-        ),
+          if (actions.isNotEmpty)
+            Wrap(
+              alignment: WrapAlignment.end,
+              children: [
+                for (final (label, onPressed) in actions)
+                  TextButton(
+                    onPressed: busy ? null : onPressed,
+                    child: Text(label),
+                  ),
+              ],
+            ),
+        ],
       ),
+    );
+    if (!customer) {
+      return Align(alignment: Alignment.centerRight, child: bubble);
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: AppSpacing.sm,
+      children: [
+        SizedBox(width: avatarSize, child: avatar),
+        Flexible(child: bubble),
+      ],
     );
   }
 }
@@ -523,7 +542,7 @@ class _NoteCard extends StatelessWidget {
       background: colors.noteBackground,
       border: colors.noteBorder,
       title: '${AppStrings.internalNote} · ${AppStrings.noteAuthor(note)}',
-      titleColor: colors.purple,
+      titleColor: colors.teal,
       lines: [note.body],
       footer: AppStrings.clockTime(note.createdAt),
     );

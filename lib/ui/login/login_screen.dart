@@ -95,9 +95,29 @@ class _LoginScreenState extends State<LoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          AppStrings.appName,
-          style: text.titleMedium?.copyWith(color: scheme.primary),
+        Row(
+          spacing: AppSpacing.md,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.of(context).accentSolid,
+                borderRadius: BorderRadius.circular(AppRadius.button),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Icon(
+                  Icons.forum,
+                  color: AppColors.of(context).onAccentSolid,
+                ),
+              ),
+            ),
+            Expanded(
+              child: Text(
+                AppStrings.appName,
+                style: text.titleLarge?.copyWith(color: scheme.primary),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpacing.xl),
         Semantics(

@@ -102,7 +102,8 @@ class Composer extends StatelessWidget {
           showFileInfo: stripAbove,
           onRemove: onRemove,
         );
-        return Padding(
+        return Container(
+          color: theme.colorScheme.surface,
           padding: const EdgeInsets.all(AppSpacing.sm),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,8 +182,12 @@ class Composer extends StatelessWidget {
                           decoration: const InputDecoration(
                             hintText: AppStrings.composerHint,
                             isDense: true,
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                             contentPadding: EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
+                              horizontal: AppSpacing.xs,
                               vertical: 13,
                             ),
                             constraints: BoxConstraints(
@@ -193,12 +198,12 @@ class Composer extends StatelessWidget {
                       ),
                     ),
                   ),
-                  IconButton.filled(
+                  IconButton(
                     tooltip: AppStrings.send,
                     style: IconButton.styleFrom(
                       minimumSize: const Size.square(AppSizes.minTouch),
-                      backgroundColor: AppColors.of(context).accentSolid,
-                      foregroundColor: AppColors.of(context).onAccentSolid,
+                      iconSize: 28,
+                      foregroundColor: theme.colorScheme.primary,
                     ),
                     onPressed: canSend ? onSend : null,
                     icon: const Icon(Icons.send),

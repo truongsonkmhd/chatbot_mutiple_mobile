@@ -4,6 +4,7 @@ import '../../app/people_strings.dart';
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../models/person.dart';
+import '../common/status_pill.dart';
 
 /// Một dòng trong danh sách khách.
 class PersonTile extends StatelessWidget {
@@ -35,7 +36,6 @@ class PersonTile extends StatelessWidget {
         ? contact
         : PeopleStrings.shortId(p.id);
     final facts = [
-      PeopleStrings.stageLabel(p.stage),
       if (p.qualified) PeopleStrings.qualified,
       ?PeopleStrings.sourceLabel(p.source),
       if (p.lastActivity case final at?) AppStrings.elapsed(at, now),
@@ -43,7 +43,12 @@ class PersonTile extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     return Semantics(
       button: true,
-      label: PeopleStrings.rowLabel([name, detail, ...facts]),
+      label: PeopleStrings.rowLabel([
+        name,
+        detail,
+        PeopleStrings.stageLabel(p.stage),
+        ...facts,
+      ]),
       onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
@@ -78,11 +83,21 @@ class PersonTile extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
-                    Text(
-                      facts.join(' · '),
-                      style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _stage(context),
+                        Text(
+                          facts.join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: muted,
+                          ),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -91,6 +106,20 @@ class PersonTile extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _stage(BuildContext context) {
+    final colors = AppColors.of(context);
+    final color = switch (person.stage) {
+      PersonStage.customer => colors.positive,
+      PersonStage.lead => Theme.of(context).colorScheme.primary,
+      _ => null,
+    };
+    return StatusPill(
+      PeopleStrings.stageLabel(person.stage),
+      color: color,
+      background: color?.withValues(alpha: .12),
     );
   }
 }
@@ -105,12 +134,13 @@ class PersonAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ExcludeSemantics(
     child: CircleAvatar(
-      radius: 20,
-      backgroundColor: AppColors.of(context).avatarFor(seed),
-      foregroundColor: Theme.of(context).colorScheme.onSurface,
+      radius: 24,
+      backgroundColor: AppColors.avatarFor(seed),
+      foregroundColor: Colors.white,
       child: Text(
         name.characters.first.toUpperCase(),
-        style: Theme.of(context).textTheme.titleMedium,
+        style: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(color: Colors.white),
         textScaler: TextScaler.noScaling,
       ),
     ),

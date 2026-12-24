@@ -86,7 +86,8 @@ class ZaloComposer extends StatelessWidget {
 
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: maxHeight),
-          child: Padding(
+          child: Container(
+            color: theme.colorScheme.surface,
             padding: const EdgeInsets.all(AppSpacing.sm),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -161,8 +162,12 @@ class ZaloComposer extends StatelessWidget {
                             decoration: const InputDecoration(
                               hintText: AppStrings.composerHint,
                               isDense: true,
+                              filled: false,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
                               contentPadding: EdgeInsets.symmetric(
-                                horizontal: AppSpacing.md,
+                                horizontal: AppSpacing.xs,
                                 vertical: 13,
                               ),
                               constraints: BoxConstraints(
@@ -173,13 +178,13 @@ class ZaloComposer extends StatelessWidget {
                         ),
                       ),
                     ),
-                    IconButton.filled(
+                    IconButton(
                       // Khoá thì nhãn nói luôn lý do.
                       tooltip: lockReason ?? AppStrings.send,
                       style: IconButton.styleFrom(
                         minimumSize: const Size.square(AppSizes.minTouch),
-                        backgroundColor: colors.accentSolid,
-                        foregroundColor: colors.onAccentSolid,
+                        iconSize: 28,
+                        foregroundColor: theme.colorScheme.primary,
                       ),
                       onPressed: canSend ? onSend : null,
                       icon: const Icon(Icons.send),

@@ -126,7 +126,11 @@ class ChipRow extends StatelessWidget {
     label: label,
     child: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+      // Chữ to thì chip cao hơn vùng chạm, hai hàng sẽ dính nhau.
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: 2,
+      ),
       child: Row(spacing: AppSpacing.sm, children: children),
     ),
   );

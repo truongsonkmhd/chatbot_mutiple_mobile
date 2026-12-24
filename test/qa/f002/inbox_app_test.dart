@@ -42,7 +42,6 @@ void main() {
       'Khách số 2.',
       'Khách số 1.',
     ]);
-    expect(find.text('Chờ nhân viên (2)'), findsOneWidget);
     expect(quick('Chờ (2)'), findsOneWidget);
     expect(quick('Tất cả (3)'), findsOneWidget);
     expect(find.text('Đang chờ 40 phút · đã lâu'), findsOneWidget);
@@ -556,8 +555,10 @@ void main() {
 
     app.server.extraCounts = {'snoozed': 3};
     await app.elapse(_poll);
-    await tester.ensureVisible(find.text('Mục'));
-    await tester.tap(find.text('Mục'));
+    // Đang xem theo kênh: nút Mục mang tên kênh.
+    expect(find.textContaining('Messenger ('), findsOneWidget);
+    await tester.ensureVisible(find.byIcon(Icons.tune));
+    await tester.tap(find.byIcon(Icons.tune));
     await app.settle();
     expect(find.text('Đã hoãn (3)'), findsOneWidget);
   });

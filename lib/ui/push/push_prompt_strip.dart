@@ -63,9 +63,18 @@ class PushPromptStrip extends StatelessWidget {
       explicitChildNodes: true,
       child: Container(
         width: double.infinity,
-        color: AppColors.of(context).aiBubble,
+        margin: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.xs,
+          AppSpacing.lg,
+          AppSpacing.sm,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.of(context).selectedFill,
+          borderRadius: BorderRadius.circular(AppRadius.input),
+        ),
         padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg,
+          horizontal: AppSpacing.md,
           vertical: AppSpacing.xs,
         ),
         child: Column(
@@ -73,9 +82,21 @@ class PushPromptStrip extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.xs),
-              child: Text(
-                blocked ? PushStrings.promptBlocked : PushStrings.prompt,
-                style: Theme.of(context).textTheme.bodyMedium,
+              child: Row(
+                spacing: AppSpacing.sm,
+                children: [
+                  Icon(
+                    Icons.notifications_active_outlined,
+                    size: 20,
+                    color: Theme.of(context).colorScheme.primary,
+                  ),
+                  Expanded(
+                    child: Text(
+                      blocked ? PushStrings.promptBlocked : PushStrings.prompt,
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ),
+                ],
               ),
             ),
             Wrap(

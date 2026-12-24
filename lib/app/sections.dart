@@ -12,7 +12,7 @@ import 'people_strings.dart';
 import 'profile_strings.dart';
 import 'ticket_strings.dart';
 
-/// Một phần của app ngoài hộp thư, mở từ bảng tài khoản.
+/// Một phần của app ngoài hộp thư.
 final class AppSection {
   const AppSection({
     required this.icon,
@@ -20,9 +20,17 @@ final class AppSection {
     required this.visible,
     required this.builder,
     this.leading,
+    this.tab,
+    this.selectedIcon,
   });
 
   final IconData icon;
+
+  /// Biểu tượng trên thanh dưới khi đang chọn.
+  final IconData? selectedIcon;
+
+  /// Tên ngắn trên thanh dưới; null thì phần này nằm trong bảng tài khoản.
+  final String? tab;
 
   /// Thay cho [icon] trong bảng tài khoản.
   final Widget Function(AppUser user)? leading;
@@ -45,7 +53,7 @@ List<AppSection> appSections(AppDependencies dependencies) => [
     AppSection(
       icon: Icons.person_outline,
       leading: (user) =>
-          UserAvatar(user: user, picture: profile.pictureOf(user), radius: 12),
+          UserAvatar(user: user, picture: profile.pictureOf(user), radius: 15),
       title: ProfileStrings.title,
       visible: (_) => true,
       builder: (_, _) => ProfileScreen(
@@ -57,6 +65,8 @@ List<AppSection> appSections(AppDependencies dependencies) => [
   if (dependencies.people case final people?)
     AppSection(
       icon: Icons.people_outline,
+      selectedIcon: Icons.people,
+      tab: PeopleStrings.title,
       title: PeopleStrings.title,
       visible: (user) => user.canViewPeople,
       builder: (_, onOpenConversation) => PeopleScreen(
@@ -69,6 +79,8 @@ List<AppSection> appSections(AppDependencies dependencies) => [
   if (dependencies.tickets case final tickets?)
     AppSection(
       icon: Icons.confirmation_number_outlined,
+      selectedIcon: Icons.confirmation_number,
+      tab: TicketStrings.tab,
       title: TicketStrings.title,
       visible: (user) => user.canViewTickets,
       builder: (_, onOpenConversation) => TicketsScreen(
@@ -82,6 +94,8 @@ List<AppSection> appSections(AppDependencies dependencies) => [
   if (dependencies.analytics case final analytics?)
     AppSection(
       icon: Icons.insights_outlined,
+      selectedIcon: Icons.insights,
+      tab: AnalyticsStrings.title,
       title: AnalyticsStrings.title,
       visible: (user) => user.canViewAnalytics,
       builder: (_, _) =>

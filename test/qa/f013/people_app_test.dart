@@ -41,8 +41,7 @@ void main() {
   Future<void> openPeople(WidgetTester tester) async {
     await app.launch(realConversation: true);
     await app.submitLogin();
-    await tap(tester, find.byTooltip('Tài khoản'));
-    await tap(tester, find.widgetWithText(ListTile, 'Khách hàng'));
+    await tap(tester, find.widgetWithText(NavigationDestination, 'Khách hàng'));
   }
 
   Finder row(String name) => find.text(name);
