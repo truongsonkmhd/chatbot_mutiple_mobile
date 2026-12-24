@@ -95,7 +95,7 @@ void main() {
     await tap(tester, filled('Mở phiếu'));
     expect(find.text('Hoạt động'), findsOneWidget);
     expect(find.text('Mở cuộc trò chuyện'), findsNothing);
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton).last);
     await app.settle();
     expect(app.bubbles(), ['Khách hỏi 1']);
   });
