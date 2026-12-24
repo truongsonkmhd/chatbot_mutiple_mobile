@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../app/app.dart' show confirmSignOut;
 import '../../app/push_controller.dart';
 import '../../app/push_strings.dart';
+import '../../app/sections.dart';
 import '../../app/strings.dart';
 import '../../app/theme.dart';
 import '../../core/clock.dart';
@@ -29,6 +30,7 @@ class InboxScreen extends StatefulWidget {
     required this.onOpen,
     this.unsentCount,
     this.push,
+    this.sections = const [],
   });
 
   final AuthRepository auth;
@@ -43,6 +45,9 @@ class InboxScreen extends StatefulWidget {
 
   /// null thì không có phần thông báo.
   final PushController? push;
+
+  /// Các phần khác của app.
+  final List<AppSection> sections;
 
   @override
   State<InboxScreen> createState() => _InboxScreenState();
@@ -145,18 +150,31 @@ class _InboxScreenState extends State<InboxScreen> {
     final user = _user;
     if (user == null) return;
     final push = widget.push;
-    final action = await showModalBottomSheet<_AccountAction>(
+    final action = await showModalBottomSheet<_AccountChoice>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (context) => _AccountSheet(user: user, hasPush: push != null),
+      builder: (context) => _AccountSheet(
+        user: user,
+        hasPush: push != null,
+        sections: [
+          for (final section in widget.sections)
+            if (section.visible(user)) section,
+        ],
+      ),
     );
     if (!mounted) return;
     switch (action) {
-      case _AccountAction.signOut:
+      case _SignOut():
         await _signOut();
-      case _AccountAction.push when push != null:
+      case _OpenSection(:final section):
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (context) => section.builder(context, widget.onOpen),
+          ),
+        );
+      case _OpenPush() when push != null:
         await Navigator.of(context).push<void>(
           MaterialPageRoute(builder: (_) => PushSettingsScreen(push: push)),
         );
@@ -595,13 +613,33 @@ class _ViewsSheet extends StatelessWidget {
   }
 }
 
-enum _AccountAction { push, signOut }
+sealed class _AccountChoice {
+  const _AccountChoice();
+}
+
+final class _OpenPush extends _AccountChoice {
+  const _OpenPush();
+}
+
+final class _SignOut extends _AccountChoice {
+  const _SignOut();
+}
+
+final class _OpenSection extends _AccountChoice {
+  const _OpenSection(this.section);
+  final AppSection section;
+}
 
 class _AccountSheet extends StatelessWidget {
-  const _AccountSheet({required this.user, required this.hasPush});
+  const _AccountSheet({
+    required this.user,
+    required this.hasPush,
+    required this.sections,
+  });
 
   final AppUser user;
   final bool hasPush;
+  final List<AppSection> sections;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -616,16 +654,22 @@ class _AccountSheet extends StatelessWidget {
           subtitle: user.fullName.isEmpty ? null : Text(user.email),
         ),
         const Divider(),
+        for (final section in sections)
+          ListTile(
+            leading: Icon(section.icon),
+            title: Text(section.title),
+            onTap: () => Navigator.of(context).pop(_OpenSection(section)),
+          ),
         if (hasPush)
           ListTile(
             leading: const Icon(Icons.notifications_outlined),
             title: const Text(PushStrings.title),
-            onTap: () => Navigator.of(context).pop(_AccountAction.push),
+            onTap: () => Navigator.of(context).pop(const _OpenPush()),
           ),
         ListTile(
           leading: const Icon(Icons.logout),
           title: const Text(AppStrings.signOut),
-          onTap: () => Navigator.of(context).pop(_AccountAction.signOut),
+          onTap: () => Navigator.of(context).pop(const _SignOut()),
         ),
       ],
     ),

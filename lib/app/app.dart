@@ -9,6 +9,7 @@ import '../ui/inbox/inbox_screen.dart';
 import '../ui/login/login_screen.dart';
 import 'dependencies.dart';
 import 'push_navigation.dart';
+import 'sections.dart';
 import 'strings.dart';
 import 'theme.dart';
 
@@ -43,6 +44,7 @@ Widget _inbox(
   onOpen: onOpen,
   unsentCount: () => dependencies.unsentCount,
   push: dependencies.push,
+  sections: appSections(dependencies),
 );
 
 Widget _conversation(
