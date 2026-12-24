@@ -23,6 +23,23 @@ final class AppUser {
   /// role.permissions[].name
   final Set<String> permissions;
 
+  /// Bỏ trống thì giữ giá trị cũ.
+  AppUser withProfile({
+    String? fullName,
+    String? Function()? profilePic,
+    bool? isOnline,
+  }) => AppUser(
+    id: id,
+    email: email,
+    fullName: fullName ?? this.fullName,
+    organizationId: organizationId,
+    profilePic: profilePic == null ? this.profilePic : profilePic(),
+    isActive: isActive,
+    isOnline: isOnline ?? this.isOnline,
+    roleName: roleName,
+    permissions: permissions,
+  );
+
   bool _any(List<String> names) =>
       permissions.contains('super_admin') || names.any(permissions.contains);
 
@@ -34,6 +51,13 @@ final class AppUser {
   bool get canManageChats =>
       _any(const ['manage_all_chats', 'manage_assigned_chats']);
   bool get canManageAllChats => _any(const ['manage_all_chats']);
+
+  /// Ai làm việc với hộp thư cũng tra được danh sách khách.
+  bool get canViewPeople =>
+      canViewChats || canManageChats || _any(const ['view_people']);
+
+  /// Server hiện dùng chung một nhóm quyền cho xem và sửa.
+  bool get canEditPeople => canViewPeople;
 
   /// Không có thì chỉ xem được hội thoại của mình hoặc chưa ai giữ.
   bool get canViewAllChats => _any(const ['view_all_chats']);

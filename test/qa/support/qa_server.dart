@@ -13,6 +13,8 @@ import 'package:chatbot_mutiple_mobile/data/api_auth_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_client.dart';
 import 'package:chatbot_mutiple_mobile/data/api_conversation_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_inbox_repository.dart';
+import 'package:chatbot_mutiple_mobile/data/api_people_repository.dart';
+import 'package:chatbot_mutiple_mobile/data/api_profile_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_push_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/api_zalo_repository.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_outbox.dart';
@@ -47,9 +49,13 @@ final class QaAccount {
 
   final String id;
   final String email;
-  final String name;
-  final String password = 'mat-khau-gia';
+  String name;
+  String password = 'mat-khau-gia';
   bool active = true;
+
+  /// null thì server không gửi trường này.
+  bool? online;
+  String? picture;
   Set<String> permissions = {
     'view_assigned_chats',
     'view_unassigned_chats',
@@ -65,6 +71,8 @@ final class QaAccount {
     'full_name': name,
     'organization_id': 'to-chuc',
     'is_active': active,
+    'is_online': ?online,
+    'profile_pic': ?picture,
     'groups': null,
     'role': {
       'id': 2,
@@ -107,6 +115,13 @@ final class QaServer {
   void expireAccess() => _access.clear();
   void expireRefresh() => _refresh.clear();
 
+  /// Đăng xuất mọi phiên khác của người đang gọi.
+  void revokeOthers(({int sid, QaAccount account}) keep) => revoked.addAll([
+    for (final session in [..._access.values, ..._refresh.values])
+      if (session.account == keep.account && session.sid != keep.sid)
+        session.sid,
+  ]);
+
   static http.Response json(int status, Object? body, [int? lifetime]) =>
       http.Response.bytes(
         utf8.encode(jsonEncode(body)),
@@ -137,6 +152,8 @@ final class QaServer {
     final path =>
       push?.call(request) ??
           zalo?.call(request) ??
+          people?.call(request) ??
+          profile?.call(request) ??
           _conversation(request, path),
   };
 
@@ -145,6 +162,12 @@ final class QaServer {
 
   /// Phần thông báo, xem `QaPush`; null thì server chưa có.
   http.Response? Function(http.Request request)? push;
+
+  /// Phần khách hàng, xem `QaPeople`.
+  http.Response? Function(http.Request request)? people;
+
+  /// Phần trang cá nhân, xem `QaProfile`.
+  http.Response? Function(http.Request request)? profile;
 
   /// Nhận thân của lệnh đăng xuất thành công.
   void Function(QaAccount account, String body)? onLogout;
@@ -652,6 +675,8 @@ final class QaApp {
         clock: clock,
       ),
       clock: clock,
+      people: ApiPeopleRepository(api),
+      profile: ApiProfileRepository(api, auth),
       pushDevice: pushDevice,
       pushRepository: ApiPushRepository(api, auth),
       pushStore: const SecurePushStore(),

@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../models/user.dart';
+import '../ui/people/people_screen.dart';
+import '../ui/profile/profile_screen.dart';
+import '../ui/profile/user_avatar.dart';
 import 'dependencies.dart';
+import 'people_strings.dart';
+import 'profile_strings.dart';
 
 /// Một phần của app ngoài hộp thư, mở từ bảng tài khoản.
 final class AppSection {
@@ -10,9 +15,13 @@ final class AppSection {
     required this.title,
     required this.visible,
     required this.builder,
+    this.leading,
   });
 
   final IconData icon;
+
+  /// Thay cho [icon] trong bảng tài khoản.
+  final Widget Function(AppUser user)? leading;
   final String title;
 
   /// Người dùng này có được vào không.
@@ -27,4 +36,30 @@ final class AppSection {
 }
 
 /// Theo thứ tự hiện ra. Phần nào thiếu repository thì không có mặt.
-List<AppSection> appSections(AppDependencies dependencies) => const [];
+List<AppSection> appSections(AppDependencies dependencies) => [
+  if (dependencies.profile case final profile?)
+    AppSection(
+      icon: Icons.person_outline,
+      leading: (user) =>
+          UserAvatar(user: user, picture: profile.pictureOf(user), radius: 12),
+      title: ProfileStrings.title,
+      visible: (_) => true,
+      builder: (_, _) => ProfileScreen(
+        auth: dependencies.auth,
+        profile: profile,
+        images: dependencies.images,
+      ),
+    ),
+  if (dependencies.people case final people?)
+    AppSection(
+      icon: Icons.people_outline,
+      title: PeopleStrings.title,
+      visible: (user) => user.canViewPeople,
+      builder: (_, onOpenConversation) => PeopleScreen(
+        auth: dependencies.auth,
+        people: people,
+        clock: dependencies.clock,
+        onOpenConversation: onOpenConversation,
+      ),
+    ),
+];
