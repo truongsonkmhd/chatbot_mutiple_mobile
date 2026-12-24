@@ -91,7 +91,7 @@ void main() {
     await settle(tester);
   }
 
-  testWidgets('ô soạn chỉ có chữ, gửi xong thì trống', (tester) async {
+  testWidgets('ô soạn Zalo riêng, gửi xong thì trống', (tester) async {
     await open(tester);
     expect(find.byType(ZaloComposer), findsOneWidget);
     expect(find.byType(Composer), findsNothing);

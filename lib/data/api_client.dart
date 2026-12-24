@@ -202,6 +202,19 @@ final class ApiClient {
     read: (response) => response.bodyBytes,
   );
 
+  /// Như [post] nhưng trả thân chưa giải mã.
+  Future<Uint8List> postBytes(
+    String path, {
+    Object? json,
+    Duration timeout = defaultTimeout,
+  }) => _send(
+    'POST',
+    path,
+    json: json,
+    timeout: timeout,
+    read: (response) => response.bodyBytes,
+  );
+
   /// Gọi [callback] mỗi khi phiên đổi, để bỏ dữ liệu của phiên cũ.
   void onSessionChanged(void Function() callback) {
     var epoch = _auth.epoch;

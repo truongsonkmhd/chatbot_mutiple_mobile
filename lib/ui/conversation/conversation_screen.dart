@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../app/zalo_image_strings.dart';
 import '../../app/zalo_strings.dart';
 import '../../core/clock.dart';
 import '../../core/failure.dart';
@@ -239,7 +240,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
     final wasFollowing = _follow;
     _follow = true;
     final sent = _viewModel.zalo != null
-        ? _viewModel.sendZalo(_composer.text)
+        ? _viewModel.sendZalo(_composer.text, images: _attachments)
         : _viewModel.send(_composer.text, attachments: _attachments);
     if (!sent) {
       _follow = wasFollowing;
@@ -272,10 +273,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
       // Ô soạn đang ẩn: nói rõ tin đã đi đâu.
       if (!canReply) AppStrings.movedToDraft,
       if (attachmentsGone)
-        _support == AttachmentSupport.none
+        _forZalo
+            ? ZaloImageStrings.gone
+            : _support == AttachmentSupport.none
             ? AppStrings.attachmentsUnsupported
             : AppStrings.attachmentsGone,
-      if (trimmed) AppStrings.attachmentsTrimmed,
+      if (trimmed) _trimmedText,
     ]);
   }
 
@@ -300,12 +303,21 @@ class _ConversationScreenState extends State<ConversationScreen> {
     );
   }
 
-  void _composeZalo(String text, {ZaloOutgoing? discard}) {
+  void _composeZalo(
+    String text, {
+    List<OutgoingAttachment> images = const [],
+    bool imagesGone = false,
+    ZaloOutgoing? discard,
+  }) {
     // Thẻ còn lại sau khi soạn: bấm hai lần không nhân đôi chữ.
     final draft = _composer.text.trimRight();
     final already =
         discard == null && (draft == text || draft.endsWith('\n$text'));
-    _compose(already ? '' : text);
+    _compose(
+      already ? '' : text,
+      attachments: images,
+      attachmentsGone: imagesGone,
+    );
     if (discard != null) _viewModel.zalo?.discard(discard);
   }
 
@@ -314,7 +326,9 @@ class _ConversationScreenState extends State<ConversationScreen> {
     _confirming = true;
     final confirmed = await _ask(
       title: AppStrings.discardTitle,
-      body: AppStrings.discardBody,
+      body: message.images.isEmpty
+          ? AppStrings.discardBody
+          : AppStrings.discardBodyWith(message.images),
       button: AppStrings.discard,
     );
     _confirming = false;
@@ -420,13 +434,25 @@ class _ConversationScreenState extends State<ConversationScreen> {
 
   // Ảnh và tệp
 
-  AttachmentSupport get _support =>
-      _viewModel.detail?.attachmentSupport ?? AttachmentSupport.none;
+  bool get _forZalo => _viewModel.zalo != null;
+
+  AttachmentSupport get _support => _forZalo
+      ? AttachmentSupport.images
+      : _viewModel.detail?.attachmentSupport ?? AttachmentSupport.none;
+
+  ImageLimits get _limits => _forZalo ? ImageLimits.zalo : ImageLimits.standard;
+
+  String get _trimmedText =>
+      _forZalo ? ZaloImageStrings.trimmed : AppStrings.attachmentsTrimmed;
 
   void _setAttachments(List<OutgoingAttachment> attachments) {
     setState(() => _attachments = attachments);
     _drafts.writeAttachments(widget.sessionId, attachments);
   }
+
+  void _removeAttachment(OutgoingAttachment attachment) => _setAttachments(
+    List.unmodifiable(_attachments.where((other) => other != attachment)),
+  );
 
   /// Thêm sau mục đang chờ, giữ các mục đầu. true nếu có mục bị bỏ.
   bool _addToDraft(List<OutgoingAttachment> attachments) {
@@ -437,16 +463,12 @@ class _ConversationScreenState extends State<ConversationScreen> {
       for (final attachment in attachments)
         if (!_attachments.contains(attachment)) attachment,
     ];
-    _setAttachments(
-      List.unmodifiable(all.take(OutgoingAttachment.maxPerMessage)),
-    );
-    return all.length > OutgoingAttachment.maxPerMessage;
+    _setAttachments(List.unmodifiable(all.take(_limits.maxCount)));
+    return all.length > _limits.maxCount;
   }
 
   Future<void> _attach() async {
-    if (_picking || _attachments.length >= OutgoingAttachment.maxPerMessage) {
-      return;
-    }
+    if (_picking || _attachments.length >= _limits.maxCount) return;
     _picking = true;
     final epoch = widget.auth.epoch;
     // Đã rời màn hoặc đổi phiên thì bỏ kết quả.
@@ -456,14 +478,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
       source = await _askSource();
       if (source == null || abandoned()) return;
       // Nháp có thể đã nhận thêm hoặc đã gửi trong lúc hỏi.
-      final limit = OutgoingAttachment.maxPerMessage - _attachments.length;
+      final limit = _limits.maxCount - _attachments.length;
       if (limit <= 0) return;
       final (picked, problem) = await _fetch(source, limit);
       if (abandoned()) return;
       final trimmed = _addToDraft(picked);
       _showMessages([
         ?problem,
-        if (trimmed) AppStrings.attachmentsTrimmed,
+        if (trimmed) _trimmedText,
         if (picked.isNotEmpty && !_viewModel.actions.reply)
           AppStrings.movedToDraft,
       ]);
@@ -509,12 +531,14 @@ class _ConversationScreenState extends State<ConversationScreen> {
         );
       }
       final picked = await (source == _Source.camera
-          ? widget.images.capture()
-          : widget.images.pick(limit: limit));
+          ? widget.images.capture(fit: _limits)
+          : widget.images.pick(limit: limit, fit: _limits));
       return (
         picked.images,
         picked.rejected == 0
             ? null
+            : _forZalo
+            ? ZaloImageStrings.rejected(picked.rejected, picked.problems)
             : AppStrings.imagesRejected(picked.rejected),
       );
     } finally {
@@ -983,6 +1007,10 @@ class _ConversationScreenState extends State<ConversationScreen> {
             lockReason: zalo.lockReason,
             maxHeight: height * (typingInShortSpace ? .75 : .5),
             onSend: _send,
+            images: _attachments,
+            processing: _processing,
+            onAdd: () => unawaited(_attach()),
+            onRemove: _removeAttachment,
           )
         else if (canReply)
           Composer(
@@ -995,11 +1023,7 @@ class _ConversationScreenState extends State<ConversationScreen> {
             support: detail.attachmentSupport,
             processing: _processing,
             onAdd: () => unawaited(_attach()),
-            onRemove: (attachment) => _setAttachments(
-              List.unmodifiable(
-                _attachments.where((other) => other != attachment),
-              ),
-            ),
+            onRemove: _removeAttachment,
           ),
       ],
     );

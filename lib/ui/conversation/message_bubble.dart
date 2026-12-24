@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../app/zalo_strings.dart';
 import '../../core/failure.dart';
 import '../../models/conversation.dart';
 import '../../models/message.dart';
@@ -126,6 +127,8 @@ class ThreadItemView extends StatelessWidget {
               text,
               AppStrings.zaloMediaMissing,
             ].where((part) => part.isNotEmpty).join('\n')
+          : empty && message.zaloImageCount > 0
+          ? ZaloStrings.withImages(message.zaloImageCount)
           : empty
           ? AppStrings.messageUnsupported
           : text,

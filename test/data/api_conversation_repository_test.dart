@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/data/api_conversation_repository.dart';
+import 'package:chatbot_mutiple_mobile/data/heavy_work.dart';
 import 'package:chatbot_mutiple_mobile/models/conversation.dart';
 import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/repositories/conversation_repository.dart';
@@ -102,6 +103,95 @@ void main() {
     final last = await conversations.fetch(sessionId);
     await h.signIn();
     expect(await conversations.fetch(sessionId), isNot(same(last)));
+  });
+
+  group('hội thoại dài, giải mã ở isolate riêng', () {
+    final long = detailWith({
+      'messages': [
+        for (var i = 0; i < 1500; i++)
+          {
+            ...(jsonMap(detailJson)['messages']! as List).first
+                as Map<String, Object?>,
+            'id': i,
+            'message': 'Tin số $i, có dấu tiếng Việt và 🙂',
+          },
+      ],
+      'notes': <Object>[],
+    });
+
+    test('đủ dài để rời luồng giao diện, kết quả như thường', () async {
+      expect(utf8.encode(long).length, greaterThan(isolateThreshold));
+      h.on(detailPath, (_) => reply(200, long));
+      final detail = await conversations.fetch(sessionId);
+      expect(detail.messages, hasLength(1500));
+      expect(detail.messages.last.message, contains('🙂'));
+      expect(await conversations.fetch(sessionId), same(detail));
+    });
+
+    test('nội dung hỏng vẫn ra đúng lỗi', () async {
+      h.on(detailPath, (_) => reply(200, long.substring(0, long.length - 1)));
+      await expectLater(
+        conversations.fetch(sessionId),
+        throwsA(isA<UnexpectedResponseFailure>()),
+      );
+    });
+
+    test('đổi phiên trong lúc giải mã: bỏ kết quả', () async {
+      h.on(detailPath, (_) => reply(200, long));
+      final fetching = conversations.fetch(sessionId);
+      final outcome = expectLater(
+        fetching,
+        throwsA(isA<SessionChangedFailure>()),
+      );
+      while (h.requests.isEmpty) {
+        await Future<void>.value();
+      }
+      // Phản hồi đã về, đang giải mã.
+      for (var i = 0; i < 50; i++) {
+        await Future<void>.value();
+      }
+      await h.signIn();
+      await outcome;
+    });
+
+    test('tiếp nhận và thêm ghi chú', () async {
+      final mine = jsonEncode(jsonMap(long)..['user_id'] = myUserId);
+      h.on(actionPath('takeover'), (_) => reply(200, mine));
+      final detail = await conversations.takeOver(
+        sessionId,
+        currentUserId: myUserId,
+      );
+      expect(detail.userId, myUserId);
+      expect(detail.messages, hasLength(1500));
+
+      h.on(detailPath, (_) => reply(200, long));
+      await conversations.fetch(sessionId);
+      h
+        ..on(detailPath, (_) => reply(502))
+        ..on(
+          actionPath('notes'),
+          (_) => reply(
+            201,
+            jsonEncode({
+              'id': 77,
+              'body': 'Gọi lại',
+              'user_id': myUserId,
+              'user_name': 'An',
+              'agent_name': null,
+              'mentions': <Object>[],
+              'created_at': '2026-01-01T03:00:00Z',
+            }),
+          ),
+        );
+      final noted = await conversations.addNote(
+        sessionId,
+        body: 'Gọi lại',
+        currentUserId: myUserId,
+        knownNoteIds: {},
+      );
+      expect(noted.notes.single.body, 'Gọi lại');
+      expect(noted.messages, hasLength(1500));
+    });
   });
 
   test('mã hội thoại lạ không đổi được đường dẫn', () async {

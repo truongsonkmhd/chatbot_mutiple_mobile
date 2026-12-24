@@ -25,6 +25,10 @@ abstract final class AppSizes {
   static const double maxContentWidth = 720;
   static const double maxFormWidth = 400;
   static const double maxBubbleWidth = 560;
+
+  /// Từ bề rộng này thì danh sách và hội thoại nằm cạnh nhau.
+  static const double twoPaneWidth = 840;
+  static const double listPaneWidth = 360;
 }
 
 /// Màu ngoài ColorScheme. Lấy bằng `AppColors.of(context)`.

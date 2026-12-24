@@ -16,6 +16,7 @@ import '../../repositories/conversation_repository.dart';
 import '../../repositories/outbox.dart';
 import '../../repositories/zalo_repository.dart';
 import '../common/failure_text.dart';
+import 'same_messages.dart';
 import 'zalo_thread_controller.dart';
 
 enum ThreadAction { takeOver, release, close, reopen, assign }
@@ -282,11 +283,11 @@ class ConversationViewModel extends ChangeNotifier {
   }
 
   /// true nếu tin Zalo cá nhân đã vào hàng gửi.
-  bool sendZalo(String text) =>
+  bool sendZalo(String text, {List<OutgoingAttachment> images = const []}) =>
       !_disposed &&
       _running == null &&
       actions.reply &&
-      (zalo?.send(text) ?? false);
+      (zalo?.send(text, images: images) ?? false);
 
   void resend(OutgoingMessage message) {
     if (_running == null) _outbox.retry(message.clientId);
@@ -534,9 +535,8 @@ class ConversationViewModel extends ChangeNotifier {
     final before = _detail;
     final recovered = _failure != null;
     final imagesChanged = _images.values.any((image) => image.reloading);
-    final fingerprint = _fingerprint;
-    _accept(data);
-    if (recovered || imagesChanged || fingerprint != _fingerprint) _notify();
+    final changed = _accept(data);
+    if (recovered || imagesChanged || changed) _notify();
 
     final muted = _holderNoticeMuted;
     _holderNoticeMuted = false;
@@ -556,12 +556,17 @@ class ConversationViewModel extends ChangeNotifier {
     }
   }
 
-  void _accept(ConversationDetail data) {
+  /// true nếu có gì trên màn phải đổi.
+  bool _accept(ConversationDetail data) {
+    final fingerprint = _fingerprintOf(data);
+    final changed =
+        fingerprint != _fingerprint ||
+        !sameMessages(_detail?.messages ?? const [], data.messages);
     _due = false;
     _detail = data;
     _loadedAt = now;
     _failure = null;
-    _fingerprint = _fingerprintOf(data);
+    _fingerprint = fingerprint;
     for (final message in data.messages) {
       for (final attachment in message.attachments) {
         final image = _images[attachment.id];
@@ -578,6 +583,7 @@ class ConversationViewModel extends ChangeNotifier {
       zalo.onDetail(data, mark: _zaloMark);
       _syncZalo();
     }
+    return changed;
   }
 
   void _onError(Object error) {
@@ -622,7 +628,7 @@ class ConversationViewModel extends ChangeNotifier {
     _notify();
   }
 
-  /// Mọi thứ có hiện trên màn, trừ link ảnh vì link ký đổi mỗi lượt.
+  /// Mọi thứ có hiện trên màn, trừ tin nhắn; xem [sameMessages].
   String _fingerprintOf(ConversationDetail c) {
     final now = this.now;
     final handler = c.handlerFor(user?.id ?? '', now);
@@ -651,26 +657,6 @@ class ConversationViewModel extends ChangeNotifier {
         note.userName,
         note.agentName,
         note.createdAt,
-      ],
-      for (final m in c.messages) ...[
-        m.id,
-        m.clientId,
-        m.messageType,
-        m.message,
-        m.createdAt,
-        m.attributes,
-        m.channelStatus,
-        m.agentName,
-        m.userId,
-        m.userName,
-        for (final a in m.attachments) ...[
-          a.id,
-          a.filename,
-          a.contentType,
-          a.fileSize,
-          a.caption,
-        ],
-        for (final p in m.products) ...[p.title, p.price],
       ],
     ].join('\u0000');
   }

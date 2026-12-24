@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/data/memory_zalo_outbox.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/models/zalo.dart';
 import 'package:chatbot_mutiple_mobile/repositories/auth_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -132,6 +134,86 @@ void main() {
     reconcile(settled: {only().clientId});
     await pumpEventQueue();
     expect(server.sendCalls, hasLength(1));
+  });
+
+  group('ảnh', () {
+    OutgoingAttachment photo() => OutgoingAttachment(
+      bytes: Uint8List(3),
+      filename: 'anh-1.jpg',
+      contentType: 'image/jpeg',
+    );
+    void sendPhotos(int count, [String text = '']) => outbox.send(
+      sessionId,
+      text,
+      images: [for (var i = 0; i < count; i++) photo()],
+      knownCommandIds: const {},
+    );
+
+    test('không chữ vẫn gửi; gửi lại đúng ảnh, đúng client_id', () async {
+      sendPhotos(2);
+      await fail();
+      outbox.retry(only().clientId);
+      await pumpEventQueue();
+      final [first, second] = server.sendCalls;
+      expect(second.clientId, first.clientId);
+      expect(first.images, hasLength(2));
+      expect(second.images, first.images);
+      send('  ');
+      expect(all(), hasLength(1), reason: 'không có gì để gửi');
+    });
+
+    test('chỉ nhận lệnh cùng số ảnh', () async {
+      sendPhotos(2, _text);
+      await fail();
+      reconcile(sends: [zaloSend('chu'), zaloSend('mot', imageCount: 1)]);
+      expect(all(), hasLength(1));
+      outbox.reconcile(
+        sessionId,
+        sends: const [],
+        messages: [zaloMessage('chu')],
+      );
+      expect(all(), hasLength(1));
+      reconcile(sends: [zaloSend('hai', imageCount: 2)]);
+      expect(all(), isEmpty);
+    });
+
+    test('cùng chữ khác số ảnh là hai tin phân biệt được', () async {
+      sendPhotos(1, _text);
+      await fail();
+      send();
+      await fail();
+      reconcile(sends: [zaloSend('anh', imageCount: 1)]);
+      expect(only().images, isEmpty);
+    });
+
+    test('giữ ảnh tới khi khách nhận; đăng xuất thì xoá', () async {
+      sendPhotos(1);
+      await accept('lenh-1');
+      ZaloSend at(ZaloSendStatus status) =>
+          zaloSend('lenh-1', text: '', imageCount: 1, status: status);
+      reconcile(sends: [at(ZaloSendStatus.failed)]);
+      expect(all(), isEmpty);
+      expect(outbox.imagesOf('lenh-1'), hasLength(1));
+      reconcile(sends: [at(ZaloSendStatus.sent)]);
+      expect(outbox.imagesOf('lenh-1'), isEmpty);
+
+      sendPhotos(1);
+      await accept('lenh-2');
+      auth.emit(_expired, newEpoch: true);
+      auth.emit(SignedIn(testUser()), newEpoch: true);
+      expect(outbox.imagesOf('lenh-2'), hasLength(1), reason: 'đúng người cũ');
+      auth.emit(const SignedOut(SignedOutReason.signedOut), newEpoch: true);
+      expect(outbox.imagesOf('lenh-2'), isEmpty);
+    });
+
+    test('chỉ giữ ảnh của vài lệnh gần nhất', () async {
+      for (var i = 0; i < 6; i++) {
+        sendPhotos(1);
+        await accept('lenh-$i');
+      }
+      expect(outbox.imagesOf('lenh-0'), isEmpty);
+      expect(outbox.imagesOf('lenh-5'), hasLength(1));
+    });
   });
 
   group('đối chiếu khi mất phản hồi', () {

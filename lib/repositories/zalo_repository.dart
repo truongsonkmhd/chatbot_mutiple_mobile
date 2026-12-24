@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../models/message.dart';
+import '../models/outgoing_attachment.dart';
 import '../models/zalo.dart';
 
 /// Phần riêng của Zalo cá nhân. Tiếp nhận, trả lại, đóng, giao vẫn dùng lệnh
@@ -9,11 +10,12 @@ abstract interface class ZaloRepository {
   Future<ZaloState> fetchState(String sessionId);
 
   /// Trả lệnh gửi, chưa chắc đã tới khách. Cùng [clientId] trong cùng hội
-  /// thoại thì nhận lại lệnh cũ, không gửi lần hai.
+  /// thoại thì nhận lại lệnh cũ, không gửi lần hai, kể cả khi nội dung khác.
   Future<ZaloCommand> sendMessage(
     String sessionId, {
     required String clientId,
     required String text,
+    List<OutgoingAttachment> images = const [],
   });
 
   /// Gửi nháp với đúng [text].
@@ -31,11 +33,16 @@ abstract interface class ZaloOutbox implements Listenable {
   /// Lệnh do máy này gửi trong phiên hiện tại.
   bool isMine(String commandId);
 
+  /// Ảnh của lệnh do máy này gửi, để soạn lại khi không tới khách. Rỗng khi
+  /// không còn giữ.
+  List<OutgoingAttachment> imagesOf(String commandId);
+
   /// Sinh client_id đúng một lần rồi gửi nền. [knownCommandIds] là các lệnh đã
   /// thấy, để đối chiếu khi mất phản hồi.
   void send(
     String sessionId,
     String text, {
+    List<OutgoingAttachment> images = const [],
     required Set<String> knownCommandIds,
   });
 

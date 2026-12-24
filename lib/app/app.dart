@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show FlutterView;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -12,6 +13,7 @@ import 'push_navigation.dart';
 import 'sections.dart';
 import 'strings.dart';
 import 'theme.dart';
+import 'two_pane.dart';
 
 typedef LoginBuilder = Widget Function(
   BuildContext context,
@@ -153,7 +155,8 @@ class _ChatBotMultiAppState extends State<ChatBotMultiApp> {
   }
 }
 
-/// Giữ hộp thư ở dưới, mở hội thoại chồng lên.
+/// Giữ hộp thư ở dưới, mở hội thoại chồng lên. Màn rộng thì hội thoại chỉ
+/// chiếm cột phải.
 class _InboxHost extends StatefulWidget {
   const _InboxHost({
     required this.dependencies,
@@ -179,16 +182,25 @@ class _InboxHost extends StatefulWidget {
   State<_InboxHost> createState() => _InboxHostState();
 }
 
-class _InboxHostState extends State<_InboxHost> {
+class _InboxHostState extends State<_InboxHost> with WidgetsBindingObserver {
   /// Hội thoại đang mở; null khi đang ở hộp thư.
-  ({String sessionId, Route<void> route})? _current;
+  ({String sessionId, ConversationRoute route, bool overSection})? _current;
 
   /// Xong khi màn trong [_current] đóng.
   Future<void> _closed = Future.value();
 
+  /// Đếm số lần người dùng tự mở, để lần trước biết mình đã bị thay.
+  int _opens = 0;
+
+  /// Đủ rộng cho danh sách và hội thoại nằm cạnh nhau.
+  bool _wide = false;
+  FlutterView? _view;
+  ModalRoute<Object?>? _home;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     widget.target.addListener(_openTarget);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -199,18 +211,57 @@ class _InboxHostState extends State<_InboxHost> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _home = ModalRoute.of(context);
+    final view = View.of(context);
+    if (view == _view) return;
+    _view = view;
+    _wide = _isWide(view);
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     widget.target.removeListener(_openTarget);
     super.dispose();
   }
 
+  static bool _isWide(FlutterView view) =>
+      view.physicalSize.width / view.devicePixelRatio >= AppSizes.twoPaneWidth;
+
+  /// Xoay, gập máy hay chia đôi màn hình. Đổi kiểu route phải làm ở đây, trước
+  /// khi khung hình mới được dựng.
+  @override
+  void didChangeMetrics() {
+    final view = _view;
+    if (view == null || _isWide(view) == _wide) return;
+    setState(() => _wide = !_wide);
+    final open = _current;
+    if (open != null && !open.overSection) {
+      open.route.setPaned(_wide, below: _home);
+    }
+  }
+
   Future<void> _open(String sessionId) async {
-    // Chạm nhanh hai lần chỉ mở một màn.
-    if (_current != null) return;
-    _show(sessionId);
+    final active = _current?.route.isActive ?? false;
+    final open = active ? _current : null;
+    if (open == null) {
+      _show(sessionId, overSection: !(_home?.isCurrent ?? true));
+    } else if (!open.route.isCurrent) {
+      // Mở từ một phần khác trong khi cột phải còn hội thoại: chỉ giữ một.
+      _show(sessionId, overSection: true);
+      Navigator.of(context).removeRoute(open.route);
+    } else if (open.route.paned && open.sessionId != sessionId) {
+      _show(sessionId, replace: true);
+    } else {
+      // Chạm nhanh hai lần chỉ mở một màn.
+      return;
+    }
+    final turn = ++_opens;
     // Chạm thông báo có thể thay bằng hội thoại khác: chờ tới khi về hộp thư.
     Future<void>? waited;
-    while (!identical(waited, _closed)) {
+    while (turn == _opens && !identical(waited, _closed)) {
       await (waited = _closed);
     }
   }
@@ -221,25 +272,47 @@ class _InboxHostState extends State<_InboxHost> {
     if (sessionId == null) return;
     widget.target.value = null;
     final open = _current;
-    final current = open != null && open.route.isActive ? open : null;
+    final same = open?.sessionId == sessionId;
+    // Màn rộng: hội thoại khác phải ra cột phải, không chồng lên phần khác.
+    final current =
+        open != null &&
+            open.route.isActive &&
+            (same || !_wide || !open.overSection)
+        ? open
+        : null;
     Navigator.of(context).popUntil(
       (route) => current == null ? route.isFirst : route == current.route,
     );
-    if (current?.sessionId == sessionId) {
+    if (current != null && same) {
       widget.dependencies.push?.requestReload();
     } else {
       FocusManager.instance.primaryFocus?.unfocus();
-      _show(sessionId, replace: current != null);
+      _show(
+        sessionId,
+        replace: current != null,
+        overSection: current?.overSection ?? false,
+      );
     }
   }
 
-  void _show(String sessionId, {bool replace = false}) {
-    final route = MaterialPageRoute<void>(
+  void _show(
+    String sessionId, {
+    bool replace = false,
+    bool overSection = false,
+  }) {
+    final route = ConversationRoute(
       settings: RouteSettings(arguments: ConversationPage(sessionId)),
+      paned: _wide && !overSection,
       builder: (context) =>
           widget.conversationBuilder(context, widget.dependencies, sessionId),
     );
-    _current = (sessionId: sessionId, route: route);
+    setState(
+      () => _current = (
+        sessionId: sessionId,
+        route: route,
+        overSection: overSection,
+      ),
+    );
     widget.onOpened(sessionId);
     final navigator = Navigator.of(context);
     final popped = replace
@@ -248,14 +321,17 @@ class _InboxHostState extends State<_InboxHost> {
     _closed = popped.then((_) {
       // Hết phiên cũng gỡ màn này: khi đó giữ lại để mở tiếp sau đăng nhập.
       if (!mounted || _current?.route != route) return;
-      _current = null;
+      setState(() => _current = null);
       widget.onClosed();
     });
   }
 
   @override
-  Widget build(BuildContext context) =>
-      widget.inboxBuilder(context, widget.dependencies, _open);
+  Widget build(BuildContext context) => ListPane(
+    paned: _wide,
+    openSessionId: _current?.sessionId,
+    child: widget.inboxBuilder(context, widget.dependencies, _open),
+  );
 }
 
 /// Hiện khi thiếu hoặc sai `API_BASE_URL`.

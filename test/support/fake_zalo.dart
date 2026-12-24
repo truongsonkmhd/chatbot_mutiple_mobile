@@ -2,12 +2,18 @@
 library;
 
 import 'package:chatbot_mutiple_mobile/models/message.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/models/zalo.dart';
 import 'package:chatbot_mutiple_mobile/repositories/zalo_repository.dart';
 
 import 'fixtures.dart';
 
-typedef ZaloSendCall = ({String sessionId, String clientId, String text});
+typedef ZaloSendCall = ({
+  String sessionId,
+  String clientId,
+  String text,
+  List<OutgoingAttachment> images,
+});
 
 class FakeZaloRepository implements ZaloRepository {
   ZaloState state = zaloState();
@@ -38,8 +44,14 @@ class FakeZaloRepository implements ZaloRepository {
     String sessionId, {
     required String clientId,
     required String text,
+    List<OutgoingAttachment> images = const [],
   }) {
-    final call = (sessionId: sessionId, clientId: clientId, text: text);
+    final call = (
+      sessionId: sessionId,
+      clientId: clientId,
+      text: text,
+      images: images,
+    );
     sendCalls.add(call);
     return onSend(call);
   }
@@ -112,11 +124,15 @@ Message zaloMessage(
   int id = 500,
   String text = 'Dạ còn phòng ạ',
   String? userId = myUserId,
+  int imageCount = 0,
 }) => testMessage(
   id: id,
   text: text,
   type: MessageType.agent,
   userId: userId,
   createdAt: testNow,
-  attributes: {'zalo_command_id': commandId},
+  attributes: {
+    'zalo_command_id': commandId,
+    if (imageCount > 0) 'zalo_images': imageCount,
+  },
 );

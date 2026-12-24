@@ -9,6 +9,7 @@ import '../../core/failure.dart';
 import '../../core/poller.dart';
 import '../../models/conversation.dart';
 import '../../models/message.dart';
+import '../../models/outgoing_attachment.dart';
 import '../../models/zalo.dart';
 import '../../repositories/auth_repository.dart';
 import '../../repositories/zalo_repository.dart';
@@ -128,6 +129,10 @@ class ZaloThreadController extends ChangeNotifier {
   };
 
   bool isMine(String commandId) => _outbox.isMine(commandId);
+
+  /// Ảnh của lệnh do máy này gửi, rỗng khi không còn giữ.
+  List<OutgoingAttachment> imagesOf(String commandId) =>
+      _outbox.imagesOf(commandId);
 
   /// Tin của máy này mà trạng thái chưa cho thấy.
   List<ZaloOutgoing> get outgoing {
@@ -310,6 +315,7 @@ class ZaloThreadController extends ChangeNotifier {
       send.status,
       send.lastError,
       send.text,
+      send.imageCount,
       send.chatMessageId,
     ],
   ].join('\u0000');
@@ -317,17 +323,20 @@ class ZaloThreadController extends ChangeNotifier {
   // Gửi
 
   /// true nếu tin đã vào hàng gửi.
-  bool send(String text) {
+  bool send(String text, {List<OutgoingAttachment> images = const []}) {
     final trimmed = text.trim();
     if (_disposed ||
         !canSend ||
-        trimmed.isEmpty ||
+        (trimmed.isEmpty && images.isEmpty) ||
+        images.length > ImageLimits.zalo.maxCount ||
+        !images.every(ImageLimits.zalo.accepts) ||
         trimmed.runes.length > AppStrings.messageMaxLength) {
       return false;
     }
     _outbox.send(
       sessionId,
       trimmed,
+      images: images,
       knownCommandIds: {
         for (final send in _state?.sends ?? const <ZaloSend>[]) send.commandId,
         ..._inThread,

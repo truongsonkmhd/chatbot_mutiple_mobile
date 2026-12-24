@@ -413,19 +413,27 @@ class FakeImageLibrary implements ImageLibrary {
   PickedImages next = const PickedImages([]);
   ImagePickException? error;
   final List<int> pickLimits = [];
+
+  /// Mức ảnh phải vừa ở từng lần chọn hoặc chụp.
+  final List<ImageLimits> fits = [];
   PickedFiles nextFiles = const PickedFiles([]);
   final List<int> fileLimits = [];
   int captureCalls = 0;
 
   @override
-  Future<PickedImages> pick({required int limit}) async {
+  Future<PickedImages> pick({
+    required int limit,
+    ImageLimits fit = ImageLimits.standard,
+  }) async {
+    fits.add(fit);
     pickLimits.add(limit);
     if (error case final error?) throw error;
     return next;
   }
 
   @override
-  Future<PickedImages> capture() async {
+  Future<PickedImages> capture({ImageLimits fit = ImageLimits.standard}) async {
+    fits.add(fit);
     captureCalls++;
     if (error case final error?) throw error;
     return next;

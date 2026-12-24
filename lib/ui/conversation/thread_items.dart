@@ -50,7 +50,7 @@ List<ThreadItem> buildThreadItems(
   final reason = detail.transferReason?.trim() ?? '';
   final description = detail.transferDescription?.trim() ?? '';
   final items = <ThreadItem>[];
-  DateTime? previous;
+  _LocalDay? day;
   var handoverPending = reason.isNotEmpty || description.isNotEmpty;
 
   void addHandover() {
@@ -67,17 +67,37 @@ List<ThreadItem> buildThreadItems(
     if (handoverPending && _isAfterHandover(entry, detail.handedOverAt)) {
       addHandover();
     }
-    final at = _timeOf(entry).toLocal();
-    final sameDay =
-        previous != null &&
-        previous.year == at.year &&
-        previous.month == at.month &&
-        previous.day == at.day;
-    items.add(EntryItem(_keyOf(entry, index), entry, day: sameDay ? null : at));
-    previous = at;
+    final at = _timeOf(entry);
+    final sameDay = day != null && day.contains(at);
+    if (!sameDay) day = _LocalDay(at);
+    items.add(
+      EntryItem(
+        _keyOf(entry, index),
+        entry,
+        day: sameDay ? null : at.toLocal(),
+      ),
+    );
   }
   if (handoverPending) addHandover();
   return items;
+}
+
+/// Một ngày theo giờ máy. Chỉ đổi giờ lúc sang ngày: đổi cho từng tin là phần
+/// chậm nhất khi dựng hội thoại dài.
+final class _LocalDay {
+  factory _LocalDay(DateTime time) {
+    final at = time.toLocal();
+    return _LocalDay._(
+      DateTime(at.year, at.month, at.day),
+      DateTime(at.year, at.month, at.day + 1),
+    );
+  }
+
+  const _LocalDay._(this._start, this._end);
+  final DateTime _start;
+  final DateTime _end;
+
+  bool contains(DateTime time) => !time.isBefore(_start) && time.isBefore(_end);
 }
 
 /// Không rõ giờ chuyển giao thì lấy câu trả lời đầu tiên của nhân viên.

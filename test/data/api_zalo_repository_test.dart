@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:chatbot_mutiple_mobile/core/failure.dart';
 import 'package:chatbot_mutiple_mobile/data/api_zalo_repository.dart';
+import 'package:chatbot_mutiple_mobile/models/outgoing_attachment.dart';
 import 'package:chatbot_mutiple_mobile/models/zalo.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -63,6 +65,40 @@ void main() {
     final command = (await call(_messages))! as ZaloCommand;
     expect(command.status, ZaloSendStatus.pending, reason: '200 chưa là gửi');
   });
+
+  for (final size in [10, 200 * 1024]) {
+    test('tin có ảnh $size byte: base64, tên theo thứ tự', () async {
+      server.on(_messages, (_) => reply(200, _command));
+      OutgoingAttachment image(String type) => OutgoingAttachment(
+        bytes: Uint8List(size),
+        filename: 'IMG_that.jpg',
+        contentType: type,
+      );
+      await repo.sendMessage(
+        sessionId,
+        clientId: 'khoa-1',
+        text: '',
+        images: [image('image/jpeg'), image('image/png')],
+      );
+      final content = base64Encode(Uint8List(size));
+      expect(jsonDecode(server.requests.single.body), {
+        'text': '',
+        'client_id': 'khoa-1',
+        'images': [
+          {
+            'content': content,
+            'filename': 'anh-1.jpg',
+            'content_type': 'image/jpeg',
+          },
+          {
+            'content': content,
+            'filename': 'anh-2.png',
+            'content_type': 'image/png',
+          },
+        ],
+      });
+    });
+  }
 
   for (final path in [_state, _messages, _approve, _discard]) {
     final name = path.split('/').last;

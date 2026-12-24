@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 
 import '../../app/strings.dart';
 import '../../app/theme.dart';
+import '../../app/zalo_image_strings.dart';
 import '../../app/zalo_strings.dart';
 import '../../core/failure.dart';
+import '../../models/outgoing_attachment.dart';
 import '../../models/zalo.dart';
 import '../common/failure_text.dart';
 import 'conversation_banner.dart';
+import 'message_attachments.dart';
 import 'thread_items.dart';
 import 'zalo_thread_controller.dart';
 
@@ -16,7 +19,13 @@ import 'zalo_thread_controller.dart';
 typedef ZaloThreadActions = ({
   /// Đang chờ một thao tác: khoá mọi nút.
   bool busy,
-  void Function(String text, {ZaloOutgoing? discard})? onCompose,
+  void Function(
+    String text, {
+    List<OutgoingAttachment> images,
+    bool imagesGone,
+    ZaloOutgoing? discard,
+  })?
+  onCompose,
   ValueChanged<ZaloOutgoing>? onResend,
   ValueChanged<ZaloOutgoing> onDiscard,
   ValueChanged<ZaloDraft>? onApprove,
@@ -39,6 +48,7 @@ List<ThreadItem> addZaloItems(
       ThreadItem.zaloKey(send.commandId),
       (_) => _ServerSend(
         send,
+        images: zalo.imagesOf(send.commandId),
         mine: zalo.isMine(send.commandId),
         agent: agent,
         now: now(),
@@ -74,6 +84,7 @@ List<ThreadItem> addZaloItems(
 class _ServerSend extends StatelessWidget {
   const _ServerSend(
     this.send, {
+    required this.images,
     required this.mine,
     required this.agent,
     required this.now,
@@ -81,6 +92,9 @@ class _ServerSend extends StatelessWidget {
   });
 
   final ZaloSend send;
+
+  /// Ảnh máy này còn giữ; rỗng thì chỉ biết số ảnh.
+  final List<OutgoingAttachment> images;
   final bool mine;
   final String agent;
   final DateTime now;
@@ -94,17 +108,22 @@ class _ServerSend extends StatelessWidget {
         ? AppStrings.you
         : AppStrings.yourTeam,
     fromAi: send.fromAi,
-    text: [
-      if (send.text.isNotEmpty) send.text,
-      if (send.imageCount > 0) ZaloStrings.withImages(send.imageCount),
-    ].join('\n'),
+    text: send.text,
+    images: images,
+    imageCount: send.imageCount,
     time: switch (send.sentAt ?? send.createdAt) {
       null => null,
       final at => ZaloStrings.time(at, now),
     },
     command: send,
     busy: actions.busy,
-    buttons: _composeAgain(send, send.text, actions),
+    buttons: _composeAgain(
+      send,
+      send.text,
+      actions,
+      images: images,
+      imagesGone: images.length < send.imageCount,
+    ),
   );
 }
 
@@ -125,6 +144,8 @@ class _LocalSend extends StatelessWidget {
     return _SendBubble(
       label: AppStrings.you,
       text: message.text,
+      images: message.images,
+      imageCount: message.images.length,
       time: ZaloStrings.time(message.createdAt, now),
       command: message.command,
       busy: actions.busy,
@@ -135,7 +156,8 @@ class _LocalSend extends StatelessWidget {
                 ZaloStrings.checkingHint,
               ] else ...[
                 AppStrings.notSent,
-                if (failure != null) _failureText(failure),
+                if (failure != null)
+                  _failureText(failure, hasImages: message.images.isNotEmpty),
               ],
             ]
           : const [],
@@ -147,25 +169,38 @@ class _LocalSend extends StatelessWidget {
           if (actions.onCompose case final onCompose? when !unknown)
             (
               AppStrings.compose,
-              () => onCompose(message.text, discard: message),
+              () => onCompose(
+                message.text,
+                images: message.images,
+                discard: message,
+              ),
             )
           else
             (AppStrings.discard, () => actions.onDiscard(message)),
         ],
         if (message.command case final command?)
-          ..._composeAgain(command, message.text, actions),
+          ..._composeAgain(
+            command,
+            message.text,
+            actions,
+            images: message.images,
+          ),
       ],
     );
   }
 
-  static String _failureText(AppFailure failure) => switch (failure) {
-    ForbiddenFailure() => AppStrings.errorNotHolder,
-    ConflictFailure() => AppStrings.errorAlreadyClosed,
-    NotFoundFailure() => ZaloStrings.errorOff,
-    ValidationFailure() =>
-      vietnameseDetail(failure) ?? AppStrings.errorMessageRejected,
-    _ => failureText(failure),
-  };
+  static String _failureText(AppFailure failure, {required bool hasImages}) =>
+      switch (failure) {
+        ForbiddenFailure() => AppStrings.errorNotHolder,
+        ConflictFailure() => AppStrings.errorAlreadyClosed,
+        NotFoundFailure() => ZaloStrings.errorOff,
+        ValidationFailure() =>
+          vietnameseDetail(failure) ??
+              (hasImages
+                  ? ZaloImageStrings.refused
+                  : AppStrings.errorMessageRejected),
+        _ => failureText(failure),
+      };
 }
 
 typedef _Button = (String label, VoidCallback onPressed);
@@ -174,19 +209,26 @@ typedef _Button = (String label, VoidCallback onPressed);
 List<_Button> _composeAgain(
   ZaloCommand command,
   String text,
-  ZaloThreadActions actions,
-) => [
+  ZaloThreadActions actions, {
+  required List<OutgoingAttachment> images,
+  bool imagesGone = false,
+}) => [
   if (actions.onCompose case final onCompose?
-      when text.isNotEmpty &&
+      when (text.isNotEmpty || images.isNotEmpty) &&
           (command.status == ZaloSendStatus.failed ||
               command.status == ZaloSendStatus.cancelled))
-    (AppStrings.compose, () => onCompose(text)),
+    (
+      AppStrings.compose,
+      () => onCompose(text, images: images, imagesGone: imagesGone),
+    ),
 ];
 
 class _SendBubble extends StatelessWidget {
   const _SendBubble({
     required this.label,
     required this.text,
+    required this.images,
+    required this.imageCount,
     required this.time,
     required this.command,
     required this.busy,
@@ -198,6 +240,8 @@ class _SendBubble extends StatelessWidget {
   final String label;
   final bool fromAi;
   final String text;
+  final List<OutgoingAttachment> images;
+  final int imageCount;
   final String? time;
 
   /// null khi server chưa nhận.
@@ -207,6 +251,8 @@ class _SendBubble extends StatelessWidget {
   final List<String> problems;
   final bool busy;
   final List<_Button> buttons;
+
+  static const _photo = Size.square(96);
 
   @override
   Widget build(BuildContext context) {
@@ -234,6 +280,9 @@ class _SendBubble extends StatelessWidget {
     final hint = status == ZaloSendStatus.pending
         ? ZaloStrings.pendingHint
         : null;
+    final withImages = imageCount == 0
+        ? null
+        : ZaloStrings.withImages(imageCount);
     const round = Radius.circular(AppRadius.bubble);
     return Align(
       alignment: Alignment.centerRight,
@@ -250,7 +299,14 @@ class _SendBubble extends StatelessWidget {
           children: [
             Semantics(
               container: true,
-              label: [label, text, ...trouble, calm, ?hint].join(', '),
+              label: [
+                label,
+                if (text.isNotEmpty) text,
+                ?withImages,
+                ...trouble,
+                calm,
+                ?hint,
+              ].join(', '),
               excludeSemantics: true,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.end,
@@ -287,12 +343,29 @@ class _SendBubble extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          SelectableText(
-                            text,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                              color: colors.text2,
+                          if (images.isNotEmpty)
+                            Wrap(
+                              spacing: AppSpacing.xs,
+                              runSpacing: AppSpacing.xs,
+                              children: [
+                                for (final image in images)
+                                  MemoryPhoto(image: image, size: _photo),
+                              ],
                             ),
-                          ),
+                          if (text.isNotEmpty)
+                            SelectableText(
+                              text,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: colors.text2,
+                              ),
+                            ),
+                          if (withImages != null && images.isEmpty)
+                            Text(
+                              withImages,
+                              style: theme.textTheme.bodyLarge?.copyWith(
+                                color: colors.text2,
+                              ),
+                            ),
                         ],
                       ),
                     ),
